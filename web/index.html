@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>__TITLE__</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-theme="__THEME__" style="--title-size:__TITLE_SIZE__vw">
+<canvas id="rain" aria-hidden="true"></canvas>
+<div class="vignette"></div><div class="scan"></div>
+<main>
+<header class="top">
+  <div class="brand"><span class="pulse"></span>__TITLE__ / LOCAL TV</div>
+  <div class="topright"><span class="state" id="linkState">__MODE__</span><span>•</span><span>SMARTCAST</span></div>
+</header>
+<section class="hero">
+  <div><h1>__HEADING__<span>__SUBHEADING__</span></h1><p class="sub">CUSTOM HOME</p></div>
+  <div class="clock"><div class="time" id="time">--:--</div><div class="day" id="date"></div></div>
+</section>
+<section class="section" aria-label="Streaming apps">
+  <div class="section-title">Streaming &amp; TV</div>
+  <div class="tiles" id="appGrid">__TILES__</div>
+</section>
+<section class="section" aria-label="Quick access">
+  <div class="section-title">Quick access</div>
+  <div class="quickrow" id="quickGrid">
+    <button class="quick" data-action="hdmi1"><span class="qicon">01</span><span>HDMI 1</span></button>
+    <button class="quick" data-action="hdmi2"><span class="qicon">02</span><span>HDMI 2</span></button>
+    <button class="quick" data-action="hdmi3"><span class="qicon">03</span><span>HDMI 3</span></button>
+    <button class="quick" data-action="love"><span class="qicon">◆</span><span>Message</span></button>
+  </div>
+</section>
+<footer><span id="status" role="status">Select an app or input.</span><span class="keys">← ↑ ↓ → NAVIGATE &nbsp; · &nbsp; OK SELECT &nbsp; · &nbsp; HOME VIZIO</span></footer>
+</main>
+<div id="love" role="dialog" aria-label="Message">
+  <div class="heart">◆</div><h2>__MESSAGE__</h2><button id="closeLove">Return home</button>
+</div>
+<script src="app.js" defer></script>
+</body>
+</html>

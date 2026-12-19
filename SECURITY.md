@@ -1,0 +1,20 @@
+# Security policy
+
+VizioForge is a hobbyist local-network launcher for owner-authorized devices. It is experimental software, not a hardened public service.
+
+## Local trust boundary
+
+- Use only on TVs you own or have express permission to control.
+- Do not forward the TV API or launcher port to the internet.
+- The bridge holds an authentication token in memory only. It does not embed it in the webpage, log it, upload it, or store it by default.
+- TV API requests use HTTPS on a fixed private IPv4 address and disable redirects and proxies. They accept the TV's locally mismatched certificate, so a malicious LAN participant is out of scope.
+- The browser-to-bridge connection is HTTP and not encrypted. It is restricted to the TV and host addresses, a random path, matching Host headers, JSON POST requests and fixed actions.
+- Keep the unique session URL private, keep the host updated, and stop the bridge when it is not needed.
+
+Do not post tokens, PINs, serials, network addresses, raw device responses, identifying screenshots or config files containing personal information. If you suspect a credential has been disclosed, revoke/remove the paired device using the TV's own account or pairing controls where available and re-pair. Do not rely on removing a GitHub commit to retract a published secret.
+
+## Report a vulnerability
+
+Please use GitHub's private vulnerability-reporting feature if enabled. If it is not enabled, open an issue requesting a private communication channel without posting exploit details or secrets. Include the affected version, impact, sanitized reproduction and a proposed mitigation if available.
+
+Do not test attacks against televisions or networks you do not own or administer. This repository does not distribute exploit payloads or proprietary firmware.

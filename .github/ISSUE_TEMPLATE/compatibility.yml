@@ -1,0 +1,30 @@
+name: Hardware compatibility
+description: Share privacy-safe real-device test results.
+title: "[Compatibility]: "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not share PINs, authentication tokens, full raw TV responses, device serials, MAC/IP addresses, cast names, or personal screenshots. Use the filtered --inspect report.
+  - type: textarea
+    id: report
+    attributes:
+      label: Sanitized compatibility report
+      description: Run --inspect, review the output, and paste only the model and software fields.
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Observed results
+      description: PIN pairing, visible launcher, remote arrows/OK, individual native apps, HDMI and stock Home return. Clarify what was not tested.
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy review
+      options:
+        - label: The report contains no credentials or unique device/network identifiers.
+          required: true

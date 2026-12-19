@@ -1,0 +1,18 @@
+name: Bug report
+description: Report a launcher problem without sharing personal information.
+title: "[Bug]: "
+body:
+  - type: textarea
+    id: context
+    attributes:
+      label: Environment
+      description: VizioForge version, TV model, firmware, host OS and Python version. No IP addresses or identifiers.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps, expected result and actual result
+      description: Omit tokens, PINs, session URLs and raw TV output.
+    validations:
+      required: true

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Forge Media Player</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#07100c;color:#e5f9ed;font:18px Arial,sans-serif;overflow:hidden}main{height:100vh;padding:3vh 4vw;display:flex;flex-direction:column;gap:2vh}header{display:flex;justify-content:space-between;align-items:center}h1{font-size:2.5vw;margin:0;color:#89ffb5}video,audio{display:block;width:100%;max-height:73vh;background:#000;min-height:12vh;margin:auto;object-fit:contain}video{height:73vh}footer{display:flex;gap:1.2vw}button{border:1px solid #38574a;background:#142c20;color:#fff;padding:1.4vh 2vw;border-radius:8px;font-size:1.5vw}button:focus{outline:3px solid #82ffa9}#status{font-size:1.2vw;color:#a8b9ae;margin:0}
+</style>
+</head>
+<body>
+<main>
+<header><h1>FORGE MEDIA</h1><span>LOCAL PLAYER</span></header>
+<__MEDIA_TAG__ id="media" src="../media/__MEDIA_ID__" preload="metadata" controls playsinline></__MEDIA_TAG__>
+<footer><button id="toggle">Play / Pause</button><button id="rewind">−10 sec</button><button id="forward">+10 sec</button><button id="home">Back to Forge</button></footer>
+<p id="status" role="status">Press Play to begin.</p>
+</main>
+<script src="../player.js" defer></script>
+</body>
+</html>

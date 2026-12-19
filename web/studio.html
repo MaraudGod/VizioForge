@@ -17,6 +17,7 @@
   <button class="navbtn active" data-panel="design" type="button" aria-pressed="true"><span class="navicon">◈</span>Design</button>
   <button class="navbtn" data-panel="artwork" type="button" aria-pressed="false"><span class="navicon">▧</span>Artwork</button>
   <button class="navbtn" data-panel="websites" type="button" aria-pressed="false"><span class="navicon">↗</span>Web Library</button>
+  <button class="navbtn" data-panel="cast" type="button" aria-pressed="false"><span class="navicon">▣</span>Forge Cast</button>
   <button class="navbtn" data-panel="remote" type="button" aria-pressed="false"><span class="navicon">⌘</span>Remote</button>
   <button class="navbtn" data-panel="diagnostics" type="button" aria-pressed="false"><span class="navicon">⌁</span>Diagnostics</button>
 </nav>
@@ -91,6 +92,51 @@
     <p class="compact">Save your changes, then choose Web Library on Forge Home. Back returns from the Web Library itself. After opening an external website, use physical Home to exit; enable the optional return setting in Design or click Launch on TV.</p>
   </div>
 </section>
+<section id="cast" class="panel" hidden>
+  <div class="heading"><div><h1>Forge Cast.</h1><p>Share a specific webpage or play media on your TV.</p></div><button id="castReturn" class="primary" type="button">Return to Forge ↗</button></div>
+  <div class="cast-layout">
+    <div class="card cast-pages">
+      <h2>Share a webpage</h2>
+      <label for="castBookmark">Saved website</label>
+      <select id="castBookmark"><option value="">Choose a bookmark</option></select>
+      <label for="castPage">Website address</label>
+      <input id="castPage" type="url" placeholder="https://example.com/" maxlength="384" autocomplete="off">
+      <button id="castWindow" class="primary cast-wide" type="button">Open share window ↗</button>
+      <div class="cast-instructions">
+        <strong>Mac · Share only a window</strong>
+        <ol><li>Open the page in its own browser window.</li><li>Open Control Center → Screen Mirroring and select your television.</li><li>Choose Share a Window, then select that browser window.</li></ol>
+        <p>macOS controls which window is shared. If your browser opens a tab instead, move it into a new window first.</p>
+        <strong>iPhone / iPad</strong><p>Open the page in Safari. Use the video's AirPlay button where available, or Screen Mirroring for the whole screen.</p>
+      </div>
+    </div>
+    <div class="card cast-player">
+      <div class="preview-header"><h2>Media player</h2><span class="muted" id="castMediaInfo">No media selected</span></div>
+      <video id="castVideo" controls playsinline preload="metadata" aria-label="Media preview"></video>
+      <div class="cast-source">
+        <input id="castFile" type="file" accept="video/mp4,audio/mpeg,.mp4,.m4v,.mp3" hidden>
+        <div class="actions"><button id="castChoose" type="button">Choose local file</button><button id="castClear" type="button">Clear file</button></div>
+        <p class="compact">MP4 or MP3, up to 1 GiB. Only this session's temporary file is served to the paired TV.</p>
+        <progress id="castProgress" value="0" max="100" hidden aria-label="File preparation"></progress>
+        <label for="castMediaUrl">Or enter a direct media URL</label>
+        <div class="cast-url-row"><input id="castMediaUrl" type="url" placeholder="https://example.com/video.mp4" maxlength="384" autocomplete="off"><select id="castMime" aria-label="Media type"><option value="video/mp4">MP4</option><option value="audio/mpeg">MP3</option></select><button id="castLoad" type="button">Load</button></div>
+        <p class="compact">A direct MP4/MP3 address, not an ordinary webpage. No media proxy or protected-stream extraction.</p>
+      </div>
+      <div class="cast-actions">
+        <button id="castAirPlay" type="button" class="primary" disabled>AirPlay</button>
+        <button id="castGoogle" type="button" disabled>Google Cast</button>
+        <button id="castTVPlayer" type="button" disabled>TV Player</button>
+      </div>
+      <p class="compact" id="castAirHint">On Safari, use the AirPlay device picker for compatible media. Screen sharing is separate.</p>
+      <p class="compact" id="castGoogleHint">Checking optional Google Cast adapter…</p>
+      <div class="cast-receiver">
+        <div class="preview-header"><strong>Google Cast playback</strong><span id="castReceiverState" class="muted">Idle</span></div>
+        <div class="actions"><button id="castPlay" type="button" disabled>Play</button><button id="castPause" type="button" disabled>Pause</button><button id="castRewind" type="button" disabled>−10 sec</button><button id="castForward" type="button" disabled>+10 sec</button><button id="castStop" type="button" disabled>Stop</button><button id="castRefresh" type="button">Refresh</button></div>
+      </div>
+      <p class="compact">TV Player opens a simple remote-friendly local player. For AirPlay or mirroring, disconnect via Apple's controls before returning to Forge.</p>
+    </div>
+  </div>
+  <div class="status" id="castStatus" role="status">Choose a webpage or media file.</div>
+</section>
 <section id="remote" class="panel" hidden>
   <div class="heading"><div><h1>Forge Remote.</h1><p>Control the paired TV from this computer. Remote mappings vary by firmware.</p></div></div>
   <div class="remote-grid">
@@ -126,5 +172,6 @@
 </main>
 </div>
 <script src="studio.js" defer></script>
+<script src="cast.js" defer></script>
 </body>
 </html>

@@ -4,6 +4,8 @@ Forge Web is useful for a simple, compatible website that can be operated remote
 
 ## Mac
 
+Studio now provides a dedicated [Forge Cast](CAST.md) tab to choose a webpage or media file. Share just a browser window using the macOS picker when supported, rather than exposing the entire desktop.
+
 1. Connect the Mac and AirPlay-capable TV to the same network. Enable AirPlay on the TV if necessary.
 2. If Safari's video player exposes AirPlay, select the TV there. Otherwise use Control Center → Screen Mirroring and select the TV.
 3. Use the Mac to navigate, and stop mirroring from Control Center when done.

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0 — Forge Cast
+
+- Separate Studio Cast panel with saved-page selection and an isolated browser window for macOS window sharing.
+- Native Safari AirPlay device picker for supported media; OS-level screen/window selection remains user-controlled.
+- Temporary local MP4/MP3 upload (up to 1 GiB), byte-range streaming and remote-friendly TV Player, with explicit return to Forge.
+- Optional PyChromecast connection confined to the paired TV, with direct media load, playback status, play/pause/seek/stop and no network discovery.
+- Direct HTTPS MP4/MP3 links, never proxied or extracted from webpages by the host.
+- Tests covering media validation, privacy boundary, range requests, dedicated-window UI and adapter control ownership. Apple screen mirroring has been owner-observed on V555-G4; new Cast modes await physical validation.
+
 ## 0.8.0 — Layout Studio and photo gallery
 
 - Independent header and subtitle fields, retaining the title-based default header.

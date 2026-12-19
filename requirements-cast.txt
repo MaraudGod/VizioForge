@@ -1,0 +1,2 @@
+# Optional Google Cast adapter; Python 3.11+ is required for this dependency.
+PyChromecast>=14.1,<15

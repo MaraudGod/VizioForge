@@ -662,6 +662,7 @@ def serve(path, profile, on_wake, on_reconnect=False, resume_session=False):
         stopped.set()
         server.shutdown()
         server.server_close()
+        server.RequestHandlerClass.cleanup()
         for sig, handler in previous.items():
             signal.signal(sig, handler)
 

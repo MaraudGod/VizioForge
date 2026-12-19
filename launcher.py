@@ -24,10 +24,11 @@ from urllib.parse import urlsplit, parse_qs
 
 from forge_artwork import ArtworkStore
 from forge_network import NetworkMeter, UPLOAD
+from forge_cast import MediaStore, CastController, MIME_TYPES, MAX_MEDIA, CHUNK, media_range
 
 from forge_sdk import TvClient, safe_report, local_tv_ip, INPUT_PATH, INPUTS, REMOTE_KEYS
 
-__version__ = "0.8.0"
+__version__ = "0.9.0"
 WEB = Path(__file__).resolve().parent / "web"
 THEMES = ("matrix", "amber", "ice", "violet", "ember", "mono")
 
@@ -471,18 +472,28 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
     meter = NetworkMeter()
     expected_host = urlsplit(origin).netloc
     host_ip = urlsplit(origin).hostname
+    media = MediaStore()
+    casting = CastController(bridge.client, host_ip)
     public_assets = {
         base + "style.css": ((WEB / "style.css").read_bytes(), "text/css; charset=utf-8"),
         base + "network.js": ((WEB / "network.js").read_bytes(), "text/javascript; charset=utf-8"),
+        base + "player.js": ((WEB / "player.js").read_bytes(), "text/javascript; charset=utf-8"),
         base + "app.js": ((WEB / "app.js").read_bytes(), "text/javascript; charset=utf-8"),
     }
     studio_assets = {
         base + "studio": ((WEB / "studio.html").read_bytes(), "text/html; charset=utf-8"),
         base + "studio.css": ((WEB / "studio.css").read_bytes(), "text/css; charset=utf-8"),
+        base + "cast.js": ((WEB / "cast.js").read_bytes(), "text/javascript; charset=utf-8"),
         base + "studio.js": ((WEB / "studio.js").read_bytes(), "text/javascript; charset=utf-8"),
     }
 
     class Handler(BaseHTTPRequestHandler):
+        @staticmethod
+        def cleanup():
+            casting.close()
+            try:media.clear()
+            except ValueError:pass
+
         protocol_version = "HTTP/1.0"
         def log_message(self, fmt, *args):
             pass  # Never log the random session URL or credentials.
@@ -494,7 +505,8 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
+            media_policy = "https: 'self'" if urlsplit(self.path).path == base+"studio" else "'self'"
+            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; media-src "+media_policy+"; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
             self.end_headers()
             try:
                 self.wfile.write(data)
@@ -516,13 +528,85 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
         def tv_authorized(self):
             return self.authorized() and bridge.client is not None and self.client_address[0] == bridge.client.ip
 
+        def media_request(self, path, *, head=False, options=False):
+            id_ = path[len(base+"media/"):]
+            if not self.authorized() or not re.fullmatch(r"[A-Za-z0-9_-]{32}",id_):
+                self.send_error(404); return
+            opened = media.open(id_)
+            if not opened:
+                self.send_error(404); return
+            item, fd = opened
+            try:
+                try:
+                    start,end,partial = media_range(self.headers.get("Range"),item.size)
+                except ValueError:
+                    self.send_response(416)
+                    self.send_header("Content-Range",f"bytes */{item.size}")
+                    self.send_header("Content-Length","0")
+                    self.end_headers();return
+                self.send_response(204 if options else 206 if partial else 200)
+                self.send_header("Content-Type",item.mime)
+                self.send_header("Content-Length",str(0 if options else end-start+1))
+                self.send_header("Accept-Ranges","bytes")
+                self.send_header("Cache-Control","no-store")
+                self.send_header("X-Content-Type-Options","nosniff")
+                self.send_header("Content-Security-Policy","default-src 'none'; sandbox")
+                self.send_header("Referrer-Policy","no-referrer")
+                # Only the already-authorized host and paired TV can reach this opaque route.
+                self.send_header("Access-Control-Allow-Origin","*")
+                self.send_header("Access-Control-Allow-Methods","GET, HEAD, OPTIONS")
+                self.send_header("Access-Control-Allow-Headers","Range")
+                self.send_header("Access-Control-Expose-Headers","Content-Range, Accept-Ranges, Content-Length")
+                if partial and not options:
+                    self.send_header("Content-Range",f"bytes {start}-{end}/{item.size}")
+                self.end_headers()
+                if not head and not options:
+                    try:
+                        while start<=end:
+                            part=os.pread(fd,min(CHUNK,end-start+1),start)
+                            if not part:break
+                            self.wfile.write(part)
+                            start+=len(part)
+                    except (OSError,ConnectionResetError,BrokenPipeError):
+                        pass
+            finally:
+                os.close(fd)
+
+        def do_HEAD(self):
+            path=urlsplit(self.path).path
+            if path.startswith(base+"media/"):self.media_request(path,head=True)
+            else:self.send_error(404)
+
+        def do_OPTIONS(self):
+            path=urlsplit(self.path).path
+            if path.startswith(base+"media/"):self.media_request(path,options=True)
+            else:self.send_error(404)
+
+        def cast_source(self, data):
+            if set(data)=={"id"}:
+                item=media.current()
+                if not item or data["id"]!=item.id:raise ValueError("No selected media.")
+                return origin+base+"media/"+item.id,item.mime
+            if set(data)=={"url","mime"} and data["mime"] in MIME_TYPES:
+                # The receiver fetches the source. Forge is never an external media proxy.
+                return validate_web_url(data["url"]),data["mime"]
+            raise ValueError("Invalid media selection.")
+
         def do_GET(self):
             parsed = urlsplit(self.path)
             path = parsed.path
             if not self.authorized():
                 self.send_data(404, b"Not found", "text/plain")
                 return
-            if path in (base, base + "web"):
+            if path.startswith(base+"media/"):
+                self.media_request(path)
+            elif path.startswith(base+"player/"):
+                item=media.current()
+                if not item or path!=base+"player/"+item.id:
+                    self.send_data(404,b"Not found","text/plain");return
+                body=(WEB/"player.html").read_text(encoding="utf-8").replace("__MEDIA_ID__",item.id).replace("__MEDIA_TAG__","video" if item.mime=="video/mp4" else "audio")
+                self.send_data(200,body.encode(),"text/html; charset=utf-8")
+            elif path in (base, base + "web"):
                 if arrival is not None and bridge.client is not None and self.client_address[0] == bridge.client.ip:
                     arrival()
                 self.send_data(200, render_page(studio.get(), bridge.client is None, presence is not None, path.endswith("/web"),art.keys()), "text/html; charset=utf-8")
@@ -556,6 +640,9 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
                 self.send_data(200, render_page(studio.get(), True, web_library=path.endswith("preview-web"),artwork=art.keys()), "text/html; charset=utf-8")
             elif self.studio_authorized() and path == base + "studio/state":
                 self.json_response(200, {**studio.payload(bridge.client is None),"artwork":art.keys()})
+            elif self.studio_authorized() and path == base+"studio/cast/state":
+                item=media.current()
+                self.json_response(200,{"ok":True,"media":asdict(item) if item else None,"google_cast":casting.available(),"paired":bridge.client is not None,"websites":[asdict(w) for w in studio.get().websites],**casting.state()})
             elif self.studio_authorized() and path == base+"studio/network":
                 self.json_response(200,{"ok":True,"result":meter.latest()})
             elif self.studio_authorized() and path in studio_assets:
@@ -566,7 +653,7 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
         def do_POST(self):
             parsed=urlsplit(self.path);path=parsed.path
             allowed_host_paths = {base + "preview-action", base + "studio/config", base + "studio/action",
-                                  base + "studio/diagnostics", base + "studio/relaunch",base+"studio/artwork",base+"studio/artwork-refresh",base+"studio/network-open"}
+                                  base + "studio/diagnostics", base + "studio/relaunch",base+"studio/artwork",base+"studio/artwork-refresh",base+"studio/network-open",base+"studio/cast/upload",base+"studio/cast/clear",base+"studio/cast/start",base+"studio/cast/control",base+"studio/cast/open"}
             presence_route = (path == base + "presence" and presence is not None and bridge.client is not None
                               and self.client_address[0] == bridge.client.ip)
             net_route=path in (base+"net/start",base+"net/upload",base+"net/finish") and self.tv_authorized()
@@ -579,6 +666,14 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
                 self.reply(403, False, "Origin not allowed.")
                 return
             try:
+                if path==base+"studio/cast/upload":
+                    size=int(self.headers.get("Content-Length","0"))
+                    mime=self.headers.get_content_type()
+                    if not 12<=size<=MAX_MEDIA or mime not in MIME_TYPES:raise ValueError("Invalid media upload.")
+                    connection=getattr(self,"connection",None)
+                    if connection:connection.settimeout(20)
+                    item=media.upload(self.rfile,size,mime)
+                    self.json_response(200,{"ok":True,"media":asdict(item)});return
                 if path==base+"net/upload" and net_route:
                     if self.headers.get_content_type()!="application/octet-stream" or int(self.headers.get("Content-Length","0"))!=UPLOAD:
                         raise ValueError("Invalid upload size.")
@@ -589,7 +684,7 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
                 if self.headers.get_content_type() != "application/json":
                     raise ValueError("Expected JSON.")
                 size = int(self.headers.get("Content-Length", "0"))
-                limit = MAX_DESIGN_BYTES if path == base+"studio/config" else 512_000 if path == base+"studio/artwork" else 1024 if net_route else 256
+                limit = MAX_DESIGN_BYTES if path == base+"studio/config" else 512_000 if path == base+"studio/artwork" else 1024 if net_route or path==base+"studio/cast/start" else 256
                 if not 1 <= size <= limit:
                     raise ValueError("Invalid request size.")
                 data = json.loads(self.rfile.read(size))
@@ -601,6 +696,30 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
                 elif net_route and path==base+"net/finish":
                     if set(data)!={"ticket","results"} or not isinstance(data["results"],dict):raise ValueError("Invalid results.")
                     self.json_response(200,{"ok":True,"result":meter.finish(data["ticket"],data["results"])})
+                elif path==base+"studio/cast/clear":
+                    if data:raise ValueError("Expected empty object.")
+                    media.clear()
+                    self.reply(200,True,"Temporary media cleared.")
+                elif path==base+"studio/cast/start":
+                    if bridge.client is None:raise ValueError("Connect a TV first.")
+                    url,mime=self.cast_source(data)
+                    if not casting.available():
+                        self.reply(400,False,"Optional Google Cast adapter not installed. Use AirPlay or TV Player.");return
+                    if departure is not None:departure()
+                    if cancel_return is not None:cancel_return()
+                    casting.start(url,mime)
+                    self.reply(200,True,"Cast request sent. Confirm playback on the TV or refresh status.")
+                elif path==base+"studio/cast/control":
+                    if set(data)!={"control"}:raise ValueError("Expected playback control.")
+                    casting.control(data["control"])
+                    self.reply(200,True,"Playback command requested.")
+                elif path==base+"studio/cast/open":
+                    item=media.current()
+                    if bridge.client is None or not item or data!={"id":item.id}:raise ValueError("Select a local file and pair a TV.")
+                    if departure is not None:departure()
+                    if cancel_return is not None:cancel_return()
+                    bridge.launch_home(origin+base+"player/"+item.id)
+                    self.reply(200,True,"TV player requested. Select Play on the TV if required.")
                 elif path==base+"studio/artwork":
                     if set(data)!={"slug","image"} or not isinstance(data["image"],str):raise ValueError("Invalid artwork.")
                     art.set(data["slug"],data["image"])
@@ -758,6 +877,7 @@ def main() -> int:
     finally:
         server.shutdown()
         server.server_close()
+        server.RequestHandlerClass.cleanup()
     return 0
 
 

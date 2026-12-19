@@ -37,6 +37,10 @@ own launcher session observed; monitoring
 
 The owner reported seeing VizioForge again without a manual launch after powering the TV on. The LAN host remained running. This is **one successful owner-observed trial**, not a benchmark, a proof of universal compatibility, a test of native-app/HDMI preservation, or a standalone firmware install. The unknown-app recovery branch did not actually trigger the launch in this trial. Further repeated tests and a negative-control trial from stock Home are encouraged.
 
+## Owner follow-up
+
+The same V555-G4 owner reported v0.8.0 interactive design features working and confirmed Mac screen mirroring. Specific-window mirroring, AirPlay media playback from Studio, Google Cast, and TV Player in v0.9.0 remain unconfirmed on physical hardware.
+
 ## Report a result
 
 1. Run `python3 launcher.py --tv YOUR_TV_IP --inspect`.

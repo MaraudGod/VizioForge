@@ -6,7 +6,7 @@
 
 **An open-source, local-first customization toolkit for compatible VIZIO SmartCast televisions.** Design a launcher, run it in your TV's own web runtime, control your native apps, and learn the protocol — without flashing firmware or installing a third-party TV OS.
 
-`Python 3.10+` · `Zero pip dependencies` · `MIT` · `v0.8.0`
+`Python 3.10+` · `No required pip dependencies` · `MIT` · `v0.9.0`
 
 > Experimental community project. The original core prototype ran on a V555-G4. Studio, remote, themes, SDK and Forge Core are implemented and offline-tested. Manual Core launch, recovery, and one automatic Forge Resume power-cycle test were owner-confirmed on V555-G4. Other models, restoration modes and app-preservation scenarios need hardware validation. This is a network-hosted launcher, **not** a permanent Home-button replacement.
 
@@ -15,6 +15,7 @@
 | Tool | What it does |
 |---|---|
 | **Forge Core** | Always-on LAN host, persistent private pairing/design, optional experimental standby/reconnect/session restoration |
+| **Forge Cast** | Share a chosen browser window through macOS AirPlay; play private MP4/MP3 files in a TV player or compatible AirPlay/optional Google Cast receiver. |
 | **Forge Studio** | Visual editor with an interactive, simulated TV preview; customize every header label, theme, private photo slideshow, app artwork, app lineup and Quick Access layout; import/export JSON designs |
 | **Forge Return** | Optional one-shot return to Forge when stock Home is observed after a Forge-launched app or site; no global remote key interception |
 | **Forge Home** | Native TV web-runtime launcher supporting the physical remote, streaming shortcuts and HDMI navigation |
@@ -68,7 +69,7 @@ Add up to six photos in Studio Design. Select each thumbnail and drag the 16:9 p
 
 ## AirPlay and network diagnostics
 
-For complex websites, use the TV's built-in AirPlay capabilities where supported: the Apple device handles rendering and interaction. Native casting, screen mirroring, and Web Library are complementary. See [AirPlay](docs/AIRPLAY.md). In Forge Studio Diagnostics or the TV's Network shortcut, run a bounded local throughput test; it measures the **TV-to-host LAN**, not ISP speed. See [Forge Network](docs/NETWORK.md).
+For complex websites, open **Forge Cast** in Studio, select a saved page or enter an HTTPS address, then open a dedicated window and share that window with macOS AirPlay. Forge Cast also provides a private local media player, Safari AirPlay selection and optional Google Cast playback. See [Forge Cast](docs/CAST.md) and [AirPlay](docs/AIRPLAY.md). In Forge Studio Diagnostics or the TV's Network shortcut, run a bounded local throughput test; it measures the **TV-to-host LAN**, not ISP speed. See [Forge Network](docs/NETWORK.md).
 
 ## Return to Forge with the remote
 
@@ -113,6 +114,7 @@ We credit the existing work in [protocol notes](docs/PROTOCOL.md). The goal is n
 - [Standalone research](docs/STANDALONE.md) — hardware experiments and limits.
 - [Getting started](docs/GETTING_STARTED.md) — connect, pair, launch and troubleshoot.
 - [Forge Studio](docs/STUDIO.md) — visual design and app ordering.
+- [Forge Cast](docs/CAST.md) — individual-window sharing, local media and optional Google Cast.
 - [Theme gallery](themes/README.md) — use and contribute theme presets.
 - [Forge Remote](docs/REMOTE.md) — supported controls and firmware caveats.
 - [Forge Diagnostics](docs/COMPATIBILITY.md) — test a model and share only safe fields.
@@ -155,6 +157,8 @@ GitHub Actions runs the offline tests. The project deliberately distinguishes si
 - [x] Forge Studio, themed design import/export and app-order editing
 - [x] Host-only remote and filtered diagnostics
 - [x] Dependency-free Python SDK and public documentation
+- [x] Forge Cast Studio panel, private media serving and optional receiver adapter (offline-tested)
+- [ ] Confirm specific-window, AirPlay media and Google Cast compatibility on physical TVs
 - [ ] Expanded real-TV compatibility matrix and verified app catalogs
 - [ ] Community theme submissions and additional layout templates
 - [x] Persistent Core host and opt-in, guarded standby-to-on restoration (offline-tested)

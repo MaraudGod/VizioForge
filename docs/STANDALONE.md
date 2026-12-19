@@ -17,6 +17,10 @@
 
 An installed launcher must solve **both** serving its own content and launching at boot. A cached or inline static page alone cannot establish durable native-app control. Do not put a TV pairing token in a data URL, HTML, public web host or browser storage. We do not recommend disabling signature checks, changing firmware or entering factory menus.
 
+## Partner route
+
+VIZIO offers an [app submission and partner program](https://www.vizio.com/en/content-partners). A developer-enabled installation is distinct from retail app listing or boot registration. The next native-install research milestone is to request documented developer access and test a minimal, nonpersistent package on an authorized development device. Do not assume the developer ZIP procedure is available on a retail TV. Forge Cast is a complementary playback feature, not a native-install workaround.
+
 ## Experiment A: inert inline page (no Mac server)
 
 After pairing with Core, use:

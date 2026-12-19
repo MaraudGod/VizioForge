@@ -7,30 +7,30 @@
 <title>__TITLE__</title>
 <link rel="stylesheet" href="style.css">
 </head>
-<body data-theme="__THEME__" data-demo="__DEMO__" data-resume="__RESUME__" data-web="__WEB__" data-motion="__MOTION__" data-wide="__WIDE__" style="--title-size:__TITLE_SIZE__vw">
+<body data-theme="__THEME__" data-demo="__DEMO__" data-resume="__RESUME__" data-web="__WEB__" data-motion="__MOTION__" data-wide="__WIDE__" data-photo-motion="__PHOTO_MOTION__" data-photo-interval="__PHOTO_INTERVAL__" style="--title-size:__TITLE_SIZE__vw;--app-cols:__APP_COLS__;--quick-cols:__QUICK_COLS__;--app-height:__APP_HEIGHT__vh;--quick-height:__QUICK_HEIGHT__vh;--photo-seconds:__PHOTO_INTERVAL__s">
 __PHOTO__
 <canvas id="rain" aria-hidden="true"></canvas>
 <div class="vignette"></div><div class="scan"></div>
 <main>
 <header class="top">
-  <div class="brand"><span class="pulse"></span>__TITLE__ / LOCAL TV</div>
+  <div class="brand"><span class="pulse"></span>__BRAND__</div>
   <div class="topright"><span class="state" id="linkState">__MODE__</span><span>•</span><span>SMARTCAST</span></div>
 </header>
 <section class="hero">
   <div><h1>__HEADING__<span>__SUBHEADING__</span></h1><p class="sub">__SUBTITLE__</p></div>
   <div class="clock"><div class="time" id="time">--:--</div><div class="day" id="date"></div></div>
 </section>
-<section class="section" aria-label="__SECTION__">
+<section class="section" aria-label="__SECTION__" __APP_HIDDEN__>
   <div class="section-title">__SECTION__</div>
   <div class="tiles" id="appGrid">__TILES__</div>
 </section>
-<section class="section" aria-label="Quick access">
+<section class="section" aria-label="Quick access" __QUICK_HIDDEN__>
   <div class="section-title">Quick access</div>
   <div class="quickrow" id="quickGrid">
     __QUICK__
   </div>
 </section>
-<footer><span id="status" role="status">__STATUS__</span><span class="keys">__KEYS__</span></footer>
+<footer>__ESCAPE__<span id="status" role="status">__STATUS__</span><span class="keys">__KEYS__</span></footer>
 </main>
 <script src="app.js" defer></script>
 </body>

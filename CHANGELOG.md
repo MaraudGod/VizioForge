@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0 — Layout Studio and photo gallery
+
+- Independent header and subtitle fields, retaining the title-based default header.
+- Private six-photo gallery with individually adjustable framing, optional gentle zoom and adjustable 5–120 second slideshow interval. Existing single-photo profiles migrate without re-pairing.
+- Independent App Lineup and Quick Access editors with checkboxes, add/remove controls, reordering, and seven tile sizes. Grids wrap with a fixed gap and scroll with remote focus.
+- Add native apps, Web Library, saved website bookmarks, HDMI, network benchmark, volume, mute, channel and input-menu shortcuts. No raw command entry or additional unverified native app IDs.
+- Preserve a stock Home escape control even when every tile is hidden; direct web tiles return to Forge Home when the experimental return policy succeeds.
+- Bounds and tests for large private profiles, photo delivery, custom tile validation, simulated controls and slideshow rotation. Physical hardware validation is pending.
+
 ## 0.7.0 — Framing, artwork and network diagnostics
 
 - Editable 16:9 photo framing with drag, horizontal/vertical controls and zoom; retains source photo and supports up to 1920×1920 before compression.

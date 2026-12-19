@@ -11,6 +11,10 @@
     current=i;
     nodes.forEach(function(n,j){n.classList.toggle('focused',j===i);});
     try{nodes[i].focus({preventScroll:true});}catch(e){nodes[i].focus();}
+    var bounds=nodes[i].getBoundingClientRect();
+    if(nodes[i].scrollIntoView&&(bounds.bottom>window.innerHeight-12||bounds.top<12)){
+      try{nodes[i].scrollIntoView({block:'nearest',inline:'nearest'});}catch(e){nodes[i].scrollIntoView(false);}
+    }
   }
   function nearest(code){
     var a=nodes[current].getBoundingClientRect();
@@ -47,7 +51,7 @@
       }catch(e){feedback('Unexpected bridge response.',true);}
     };
     xhr.onerror=xhr.ontimeout=function(){busy=false;feedback('Bridge unavailable. Check the host terminal.',true);};
-    xhr.send(JSON.stringify({action:action}));
+    xhr.send(JSON.stringify({action:action,source:web?"web":"home"}));
   }
   nodes.forEach(function(n,i){
     n.addEventListener('focus',function(){current=i;nodes.forEach(function(t,j){t.classList.toggle('focused',j===i);});});
@@ -85,6 +89,19 @@
     }
     presence();setInterval(presence,4000);
     document.addEventListener('visibilitychange',presence);
+  }
+
+  // Rotate private photos independently of background theme animation.
+  var slides=Array.prototype.slice.call(document.querySelectorAll('.wallpaper-photo'));
+  if(slides.length===1)slides[0].classList.add('single-photo');
+  if(slides.length>1){
+    var slideIndex=0,seconds=Number(document.body.getAttribute('data-photo-interval'))||20;
+    setInterval(function(){
+      if(document.hidden)return;
+      slides[slideIndex].classList.remove('active');
+      slideIndex=(slideIndex+1)%slides.length;
+      slides[slideIndex].classList.add('active');
+    },Math.max(5,Math.min(120,seconds))*1000);
   }
 
   // Lightweight, distinct animations. No image downloads or external scripts.

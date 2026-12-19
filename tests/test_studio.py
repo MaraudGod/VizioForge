@@ -95,6 +95,47 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(self.handle("/test/studio/config",{"photo":""})[0],200)
         self.assertEqual(self.handle("/test/background.jpg")[0],404)
 
+    def test_custom_sections_and_safe_controls(self):
+        self.client.ip="192.168.50.20"
+        config={"title":"Cinema","brand":"A < B","subtitle":"Movie night","apps":["web:example","tvkey:mute"],"quick":["network-test","hdmi2"],"app_size":7,"quick_size":1,
+                "websites":[{"id":"example","label":"Example","url":"https://example.com/"}]}
+        self.assertEqual(self.handle("/test/studio/config",config)[0],200)
+        page=self.handle("/test/")[1]
+        for snippet in ('A &lt; B','Movie night','--app-cols:3','--quick-cols:7','data-action="web:example"','data-action="tvkey:mute"','data-action="vizio"'):
+            self.assertIn(snippet.encode(),page)
+        self.assertNotIn(b'data-action="netflix"',page)
+        self.assertNotIn(b'data-action="hdmi1"',page)
+        self.assertEqual(self.handle("/test/preview-action",{"action":"tvkey:mute"})[0],200)
+        self.client.send_key.assert_not_called()
+        self.assertEqual(self.handle("/test/action",{"action":"tvkey:mute"},client=self.client.ip)[0],200)
+        self.client.send_key.assert_called_once_with("mute")
+        for invalid in ({"quick":["tvkey:factory_reset"]},{"apps":["web:missing"]},{"quick":["hdmi1","hdmi1"]},{"app_size":8},{"quick_size":True},{"brand":"a"*61}):
+            self.assertEqual(self.handle("/test/studio/config",invalid)[0],400)
+        self.assertEqual(self.handle("/test/studio/config",{"apps":[],"quick":[],"subtitle":""})[0],200)
+        page=self.handle("/test/")[1]
+        self.assertEqual(page.count(b'data-action='),1)
+        self.assertIn(b'data-action="vizio"',page)
+
+    def test_gallery_photo_framing_and_bounds(self):
+        import base64
+        raw=bytes.fromhex("ffd8ffc0000b080001000101011100ffd9")
+        first=base64.b64encode(raw).decode()
+        raw2=bytes.fromhex("ffd8ffc0000b080002000201011100ffd9")
+        second=base64.b64encode(raw2).decode()
+        item={"image":second,"x":10,"y":80,"zoom":150}
+        self.assertEqual(self.handle("/test/studio/config",{"photo":first,"photos":[item],"photo_motion":True,"photo_interval":55})[0],200)
+        page=self.handle("/test/")[1]
+        for snippet in ('background.jpg?v=','background-1.jpg?v=','data-photo-motion="true"','data-photo-interval="55"','object-position:10% 80%','--crop-scale:1.50'):
+            self.assertIn(snippet.encode(),page)
+        self.assertEqual(self.handle("/test/background-1.jpg",client="192.168.50.20"),(200,raw2,"image/jpeg"))
+        self.assertEqual(self.handle("/test/background-1.jpg",client="192.168.50.30")[0],404)
+        self.assertEqual(self.handle("/test/background-2.jpg")[0],404)
+        for invalid in ({"photos":[item]},{"photo":first,"photos":[item]*6},{"photo":first,"photos":[{**item,"zoom":300}]},{"photo_interval":4},{"photo_motion":1}):
+            self.assertEqual(self.handle("/test/studio/config",invalid)[0],400)
+        old=l.validate_settings({"photo":first,"photo_x":25})
+        self.assertEqual(old.gallery(),(l.Photo(first,25,50,100),))
+        self.assertEqual(old.quick,l.DEFAULT_QUICK)
+
     def test_return_arms_only_real_launch_and_cancels_stock_home(self):
         self.client.ip="192.168.50.20"
         arm,cancel=Mock(),Mock()
@@ -109,6 +150,11 @@ class StudioTests(unittest.TestCase):
         self.handle("/test/action",{"action":"vizio"},client=self.client.ip)
         self.assertEqual(arm.call_count,2)
         self.assertEqual(cancel.call_count,3)
+        self.handle("/test/action",{"action":"web:example","source":"home"},client=self.client.ip)
+        arm.assert_called_with((4,"17"),"http://192.168.50.10:8080/test/")
+        self.handle("/test/action",{"action":"tvkey:volume_up"},client=self.client.ip)
+        self.assertEqual(arm.call_count,3)
+        self.assertEqual(cancel.call_count,4)
 
     def test_saved_web_library(self):
         self.client.ip = "192.168.50.20"

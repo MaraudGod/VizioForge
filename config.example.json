@@ -18,5 +18,17 @@
   ],
   "websites": [],
   "motion": true,
-  "return_on_home": false
+  "return_on_home": false,
+  "brand": "",
+  "subtitle": "CUSTOM HOME",
+  "quick": [
+    "hdmi1",
+    "hdmi2",
+    "hdmi3",
+    "network-test"
+  ],
+  "app_size": 3,
+  "quick_size": 4,
+  "photo_motion": false,
+  "photo_interval": 20
 }

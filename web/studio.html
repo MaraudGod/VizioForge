@@ -27,16 +27,23 @@
     <div class="card settings-card">
       <h2>Identity</h2>
       <label for="title">Home screen title</label><input id="title" maxlength="32" autocomplete="off" placeholder="YOUR TV">
+      <label for="brand">Top header label</label><input id="brand" maxlength="60" autocomplete="off" placeholder="Title / LOCAL TV (automatic)">
+      <label for="subtitle">Subtitle under home title</label><input id="subtitle" maxlength="48" autocomplete="off" placeholder="CUSTOM HOME">
       <h2 class="spaced">Background</h2>
       <div class="background-preview" id="photoPreview" hidden><img id="photoThumb" alt="Selected background"></div>
-      <div class="actions editor-actions"><button id="choosePhoto" type="button">Upload photo</button><button id="removePhoto" type="button" hidden>Remove photo</button><input id="photoFile" type="file" accept="image/jpeg,image/png,image/webp" hidden></div>
+      <div class="actions editor-actions"><button id="choosePhoto" type="button">Add photos</button><button id="removePhoto" type="button" hidden>Remove selected</button><input id="photoFile" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden></div>
+      <div id="photoStrip" class="photo-strip"></div>
+      <div id="photoOptions" hidden>
+        <label class="check-line"><input id="photoMotion" type="checkbox"> Gently zoom photo</label>
+        <label for="photoInterval">Photo change / zoom duration <span id="intervalValue">20 seconds</span></label><input type="range" id="photoInterval" min="5" max="120" step="5" value="20">
+      </div>
       <div id="cropControls" hidden><p class="compact">Drag the preview or adjust framing below. The preview matches the TV’s 16:9 screen.</p>
         <label for="photoX">Horizontal position <span id="xValue">50%</span></label><input id="photoX" type="range" min="0" max="100" value="50">
         <label for="photoY">Vertical position <span id="yValue">50%</span></label><input id="photoY" type="range" min="0" max="100" value="50">
         <label for="photoZoom">Zoom <span id="zoomValue">100%</span></label><input id="photoZoom" type="range" min="100" max="250" value="100">
         <button id="resetCrop" type="button">Reset framing</button>
       </div>
-      <p class="compact">Photos override the animated background and stay on this host. JPEG, PNG or WebP; resized for the TV.</p>
+      <p class="compact">Add up to six private photos. Each is resized for TV; select a thumbnail to adjust its crop. Photos override theme animation.</p>
       <label class="check-line"><input id="motion" type="checkbox"> Animate theme background</label>
       <h2 class="spaced">Navigation</h2>
       <label class="check-line"><input id="returnHome" type="checkbox"> Return to Forge after leaving an app or website (experimental)</label>
@@ -52,8 +59,15 @@
       </div>
       <div class="card apps-card">
         <div class="preview-header"><h2>App lineup</h2><span id="appCount" class="muted"></span></div>
-        <p class="compact">Remove or reorder shortcuts. Add any hidden shortcut back below. VIZIO Home is always available.</p>
-        <div id="appList" class="app-list"></div><h2 class="spaced" id="availableHeading" hidden>Available shortcuts</h2><div id="availableApps" class="app-list"></div>
+        <p class="compact">Toggle individual tiles or reorder them. Add apps, bookmarks and TV tools below.</p>
+        <label for="appSize">Box size <span id="appSizeValue"></span></label><input id="appSize" type="range" min="1" max="7" value="3">
+        <div id="appList" class="app-list"></div><h2 class="spaced" id="availableHeading" hidden>Add more shortcuts</h2><details class="catalog-picker"><summary>Browse available tiles</summary><div id="availableApps" class="app-list"></div></details>
+      </div>
+      <div class="card apps-card">
+        <div class="preview-header"><h2>Quick access</h2><span id="quickCount" class="muted"></span></div>
+        <p class="compact">Choose shortcuts for inputs, network, volume, mute, channels, apps or saved websites. Every box is optional.</p>
+        <label for="quickSize">Box size <span id="quickSizeValue"></span></label><input id="quickSize" type="range" min="1" max="7" value="4">
+        <div id="quickList" class="app-list"></div><h2 class="spaced" id="availableQuickHeading" hidden>Add more shortcuts</h2><details class="catalog-picker"><summary>Browse available tiles</summary><div id="availableQuick" class="app-list"></div></details>
       </div>
     </div>
   </div>

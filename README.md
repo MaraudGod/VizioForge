@@ -6,7 +6,7 @@
 
 **An open-source, local-first customization toolkit for compatible VIZIO SmartCast televisions.** Design a launcher, run it in your TV's own web runtime, control your native apps, and learn the protocol — without flashing firmware or installing a third-party TV OS.
 
-`Python 3.10+` · `Zero pip dependencies` · `MIT` · `v0.7.0`
+`Python 3.10+` · `Zero pip dependencies` · `MIT` · `v0.8.0`
 
 > Experimental community project. The original core prototype ran on a V555-G4. Studio, remote, themes, SDK and Forge Core are implemented and offline-tested. Manual Core launch, recovery, and one automatic Forge Resume power-cycle test were owner-confirmed on V555-G4. Other models, restoration modes and app-preservation scenarios need hardware validation. This is a network-hosted launcher, **not** a permanent Home-button replacement.
 
@@ -15,7 +15,7 @@
 | Tool | What it does |
 |---|---|
 | **Forge Core** | Always-on LAN host, persistent private pairing/design, optional experimental standby/reconnect/session restoration |
-| **Forge Studio** | Visual editor with an interactive, simulated TV preview; customize branding, animated themes, photo framing, private app artwork and app lineup; import/export JSON designs |
+| **Forge Studio** | Visual editor with an interactive, simulated TV preview; customize every header label, theme, private photo slideshow, app artwork, app lineup and Quick Access layout; import/export JSON designs |
 | **Forge Return** | Optional one-shot return to Forge when stock Home is observed after a Forge-launched app or site; no global remote key interception |
 | **Forge Home** | Native TV web-runtime launcher supporting the physical remote, streaming shortcuts and HDMI navigation |
 | **Forge Web** | Private, editable website bookmarks with remote-friendly tiles and direct HTTPS launches through the TV runtime ([guide](docs/WEB.md)) |
@@ -64,7 +64,7 @@ python3 launcher.py --tv YOUR_TV_IP --diagnose
 
 ## Photo framing and genuine app artwork
 
-Upload a photo in Studio Design, drag the 16:9 preview or use the horizontal/vertical/zoom controls, then apply. The original resized photo stays private and the framing remains editable. In Studio **Artwork**, explicitly fetch available app images from VIZIO's public catalog over HTTPS, or upload permitted local artwork. Images are cached privately rather than redistributed in the repository; the catalog can be unavailable, and unreadable or missing artwork has a text fallback. Web Library uses an original globe icon.
+Add up to six photos in Studio Design. Select each thumbnail and drag the 16:9 preview or use the position/zoom controls. Choose a 5–120 second slideshow interval and optional gentle zoom. The resized photos stay private, each crop remains editable, and existing single-photo designs still work. Adjust the app and Quick Access tile sizes independently; the grids wrap and scroll with remote navigation. Toggle, reorder or add native apps, web bookmarks and supported TV tools. Customize the large heading, top header and subtitle independently. In Studio **Artwork**, explicitly fetch available app images from VIZIO's public catalog over HTTPS, or upload permitted local artwork. Images are cached privately rather than redistributed in the repository; the catalog can be unavailable, and unreadable or missing artwork has a text fallback. Web Library uses an original globe icon.
 
 ## AirPlay and network diagnostics
 

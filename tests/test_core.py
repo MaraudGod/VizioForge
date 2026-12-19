@@ -86,6 +86,20 @@ class CoreTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 core.read_profile(path)
 
+    def test_large_gallery_profile_round_trip(self):
+        import base64
+        from launcher import Photo
+        # Each synthetic marker is near the size ceiling; no personal images.
+        raw=bytes.fromhex("ffd8ffc0000b080001000101011100")+b"\0"*359900+bytes.fromhex("ffd9")
+        photo=base64.b64encode(raw).decode()
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"profile.local.json"
+            p=self.sample()
+            p.design=Settings(photo=photo,photos=tuple(Photo(photo,20,70,130) for _ in range(5)),brand="Cinema",app_size=7,quick=("tvkey:mute",))
+            core.save_profile(path,p,new=True)
+            self.assertGreater(path.stat().st_size,2_000_000)
+            self.assertEqual(core.read_profile(path),p)
+
     def test_profile_rejects_symlink(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "profile.local.json"

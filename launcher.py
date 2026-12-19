@@ -27,7 +27,7 @@ from forge_network import NetworkMeter, UPLOAD
 
 from forge_sdk import TvClient, safe_report, local_tv_ip, INPUT_PATH, INPUTS, REMOTE_KEYS
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"
 WEB = Path(__file__).resolve().parent / "web"
 THEMES = ("matrix", "amber", "ice", "violet", "ember", "mono")
 
@@ -72,7 +72,19 @@ WEB_TILE = App("web-library", "Web Library", "WWW", "#7affad", 0, "")
 LINEUP = APPS + (WEB_TILE,)
 APP_SLUGS = tuple(app.slug for app in LINEUP)
 MAX_PHOTO_BASE64 = 480_000
-MAX_DESIGN_BYTES = 512_000
+MAX_PHOTOS = 6
+MAX_DESIGN_BYTES = 3_100_000
+MAX_APPS, MAX_QUICK = 24, 16
+DEFAULT_QUICK = ("hdmi1", "hdmi2", "hdmi3", "network-test")
+QUICK_KEYS = {"tvkey:volume_up": ("Volume +", "+"),
+              "tvkey:volume_down": ("Volume −", "−"),
+              "tvkey:mute": ("Mute", "×"),
+              "tvkey:channel_up": ("Channel +", "↑"),
+              "tvkey:channel_down": ("Channel −", "↓"),
+              "tvkey:input": ("Input menu", "↔")}
+TOOLS = {**{key: (label, str(i+1).zfill(2)) for i,(key,label) in enumerate(INPUTS.items())},
+         "network-test": ("Network", "↕"), **QUICK_KEYS}
+
 
 
 def photo_bytes(value: str) -> bytes:
@@ -166,6 +178,14 @@ def validate_websites(raw) -> tuple[Website, ...]:
 
 
 @dataclass(frozen=True)
+class Photo:
+    image: str
+    x: int = 50
+    y: int = 50
+    zoom: int = 100
+
+
+@dataclass(frozen=True)
 class Settings:
     title: str = "YOUR TV"
     theme: str = "matrix"
@@ -177,42 +197,75 @@ class Settings:
     photo_x: int = 50
     photo_y: int = 50
     photo_zoom: int = 100
+    photos: tuple[Photo, ...] = ()
+    photo_motion: bool = False
+    photo_interval: int = 20
+    quick: tuple[str, ...] = DEFAULT_QUICK
+    app_size: int = 3
+    quick_size: int = 4
+    brand: str = ""
+    subtitle: str = "CUSTOM HOME"
+
+    def gallery(self):
+        return ((Photo(self.photo, self.photo_x, self.photo_y, self.photo_zoom),) if self.photo else ()) + self.photos
 
 
 def validate_settings(data: dict) -> Settings:
     if not isinstance(data, dict):
         raise ValueError("Config must be a JSON object.")
-    unknown = set(data) - {"title", "message", "theme", "apps", "websites", "photo", "motion", "return_on_home", "photo_x", "photo_y", "photo_zoom"}
+    unknown = set(data) - (set(Settings.__dataclass_fields__) | {"message"})
     if unknown:
         raise ValueError("Unexpected config keys.")
-    title = data.get("title", "YOUR TV")
+    def label(key, default, maximum, allow_empty=False):
+        value = data.get(key, default)
+        if not isinstance(value,str) or not (0 if allow_empty else 1) <= len(value.strip()) <= maximum or any(ord(c)<32 for c in value):
+            raise ValueError("Invalid display label.")
+        return value.strip()
+    def integer(value, low, high):
+        if type(value) is not int or not low <= value <= high:
+            raise ValueError("Invalid numeric setting.")
+        return value
+    def flag(key, default):
+        value = data.get(key, default)
+        if type(value) is not bool:
+            raise ValueError("Invalid preference.")
+        return value
+    def framing(image,x,y,zoom):
+        photo_bytes(image)
+        return Photo(image,integer(x,0,100),integer(y,0,100),integer(zoom,100,250))
+    title = label("title","YOUR TV",32)
     theme = data.get("theme", "matrix")
-    apps = data.get("apps", list(APP_SLUGS))
-    if not isinstance(title, str) or not 1 <= len(title.strip()) <= 32:
-        raise ValueError("Title must contain 1–32 characters.")
     if theme not in THEMES:
         raise ValueError("Unknown theme.")
-    if not isinstance(apps, (list, tuple)) or len(apps) > len(APP_SLUGS):
-        raise ValueError("Apps must be a list of known app names.")
-    if any(not isinstance(a, str) or a not in APP_SLUGS for a in apps):
-        raise ValueError("Unknown app slug.")
-    if len(set(apps)) != len(apps):
-        raise ValueError("App shortcuts must not contain duplicates.")
-    # Older designs used a fixed Web Library button; migrate it into their lineup.
-    if "message" in data and "web-library" not in apps:
-        apps = list(apps) + ["web-library"]
-    # Always preserve an escape route to stock VIZIO Home.
-    if "vizio" not in apps:
-        apps = list(apps) + ["vizio"]
-    photo = data.get("photo", "")
-    photo_bytes(photo)
-    motion, return_on_home = data.get("motion", True), data.get("return_on_home", False)
-    if type(motion) is not bool or type(return_on_home) is not bool:
-        raise ValueError("Invalid motion or return preference.")
-    x,y,zoom = data.get("photo_x",50),data.get("photo_y",50),data.get("photo_zoom",100)
-    if any(type(v) is not int for v in (x,y,zoom)) or not (0<=x<=100 and 0<=y<=100 and 100<=zoom<=250):
-        raise ValueError("Invalid photo framing.")
-    return Settings(title.strip(), theme, tuple(apps), validate_websites(data.get("websites", [])), photo, motion, return_on_home, x,y,zoom)
+    websites = validate_websites(data.get("websites", []))
+    allowed = set(APP_SLUGS) | set(TOOLS) | {"web:"+w.id for w in websites}
+    def shortcuts(key, default, limit):
+        values = data.get(key, default)
+        if not isinstance(values,(list,tuple)) or len(values)>limit or any(not isinstance(v,str) or v not in allowed for v in values) or len(set(values))!=len(values):
+            raise ValueError("Invalid shortcut list.")
+        return tuple(values)
+    apps = shortcuts("apps",APP_SLUGS,MAX_APPS)
+    if "message" in data:
+        # Preserve legacy migration only, never force boxes into modern lineups.
+        apps += tuple(a for a in ("web-library","vizio") if a not in apps)
+        if len(apps)>MAX_APPS: raise ValueError("Too many shortcuts.")
+    primary = framing(data.get("photo",""), data.get("photo_x",50),data.get("photo_y",50),data.get("photo_zoom",100))
+    extra = data.get("photos", [])
+    if not isinstance(extra,(list,tuple)) or len(extra)>MAX_PHOTOS-1 or (extra and not primary.image):
+        raise ValueError("Invalid photo gallery.")
+    photos=[]
+    for entry in extra:
+        if isinstance(entry,Photo): entry=asdict(entry)
+        if not isinstance(entry,dict) or set(entry)!={"image","x","y","zoom"}:
+            raise ValueError("Invalid photo.")
+        photo=framing(entry["image"],entry["x"],entry["y"],entry["zoom"])
+        if not photo.image: raise ValueError("Empty photo.")
+        photos.append(photo)
+    return Settings(title,theme,apps,websites,primary.image,flag("motion",True),flag("return_on_home",False),
+        primary.x,primary.y,primary.zoom,tuple(photos),flag("photo_motion",False),
+        integer(data.get("photo_interval",20),5,120),shortcuts("quick",DEFAULT_QUICK,MAX_QUICK),
+        integer(data.get("app_size",3),1,7),integer(data.get("quick_size",4),1,7),
+        label("brand","",60,True),label("subtitle","CUSTOM HOME",48,True))
 
 
 def read_settings(args) -> Settings:
@@ -256,6 +309,7 @@ class StudioState:
             "themes": THEME_GALLERY,
             "apps": [{"id": a.slug, "label": a.label, "mark": a.mark, "accent": a.accent} for a in LINEUP],
             "inputs": INPUTS,
+            "tools": [{"id": key, "label": label, "mark": mark} for key,(label,mark) in TOOLS.items()],
             "keys": list(REMOTE_KEYS),
         }
 
@@ -266,28 +320,56 @@ def render_page(settings: Settings, preview: bool, resume=False, web_library=Fal
     heading, subheading = words[0], words[1] if len(words) > 1 else ""
     max_line = max(len(heading), len(subheading) + 1)
     title_size = min(7.45, 44 / max(6, max_line))
-    tiles = []
     app_index = {a.slug: a for a in LINEUP}
-    for slug in settings.apps:
-        a = app_index[slug]
-        accent = "var(--bright)" if slug == "web-library" else a.accent
-        mark = (f'<img class="app-icon" src="artwork/{slug}" alt="">' if slug in artwork else
-                '<span class="globe" aria-hidden="true"></span>' if slug=="web-library" else html.escape(a.label))
-        art_kind = "image" if slug in artwork else "globe" if slug == "web-library" else "fallback"
-        tiles.append(f'<button class="tile" data-art="{art_kind}" data-action="{html.escape(a.slug)}" style="--accent:{accent}" aria-label="{html.escape(a.label)}"><span class="mark" aria-hidden="true">{mark}</span><span class="name">{html.escape(a.label)}</span></button>')
+    web_index = {"web:"+w.id:w.label for w in settings.websites}
+    def details(slug):
+        if slug in app_index:
+            a=app_index[slug]
+            return a.label, a.mark, a.accent
+        if slug in web_index:
+            return web_index[slug], "↗", "var(--bright)"
+        label,mark=TOOLS[slug]
+        return label,mark,"var(--bright)"
+    def tile(slug):
+        name,mark,accent=details(slug)
+        globe=slug=="web-library" or slug.startswith("web:")
+        art_kind="image" if slug in artwork else "globe" if globe else "tool" if slug in TOOLS else "fallback"
+        mark=(f'<img class="app-icon" src="artwork/{slug}" alt="">' if art_kind=="image" else
+              '<span class="globe" aria-hidden="true"></span>' if globe else html.escape(mark if slug in TOOLS else name))
+        return f'<button class="tile" data-art="{art_kind}" data-action="{html.escape(slug)}" style="--accent:{accent}" aria-label="{html.escape(name)}"><span class="mark" aria-hidden="true">{mark}</span><span class="name">{html.escape(name)}</span></button>'
+    def quick_tile(slug):
+        name,mark,_=details(slug) if slug!="return-forge" else ("Forge Home","←","")
+        icon=('<span class="globe" aria-hidden="true"></span>' if slug=="web-library" or slug.startswith("web:") else
+              f'<img class="quick-icon" src="artwork/{slug}" alt="">' if slug in artwork else html.escape(mark))
+        return f'<button class="quick" data-action="{html.escape(slug)}" aria-label="{html.escape(name)}"><span class="qicon" aria-hidden="true">{icon}</span><span class="quick-name">{html.escape(name)}</span></button>'
     if web_library:
         heading, subheading, title_size = "FORGE", "WEB", 7.45
-        tiles = [f'<button class="tile" data-action="web:{html.escape(site.id)}" style="--accent:var(--bright)" aria-label="{html.escape(site.label)}"><span class="mark" aria-hidden="true"><span class="globe"></span></span><span class="name">{html.escape(site.label)}</span></button>' for site in settings.websites]
-        if not tiles:
-            tiles = ['<p class="web-empty">No bookmarks yet. Add websites in Forge Studio.</p>']
-        quick = '<button class="quick" data-action="return-forge"><span class="qicon">←</span><span>Forge Home</span></button><button class="quick" data-action="vizio"><span class="qicon">V</span><span>VIZIO Home</span></button>'
+        tiles = [tile("web:"+site.id) for site in settings.websites] or ['<p class="web-empty">No bookmarks yet. Add websites in Forge Studio.</p>']
+        quick = quick_tile("return-forge")+quick_tile("vizio")
     else:
-        quick = '<button class="quick" data-action="hdmi1"><span class="qicon">01</span><span>HDMI 1</span></button><button class="quick" data-action="hdmi2"><span class="qicon">02</span><span>HDMI 2</span></button><button class="quick" data-action="hdmi3"><span class="qicon">03</span><span>HDMI 3</span></button><button class="quick" data-action="network-test"><span class="qicon">↕</span><span>Network</span></button>'
+        tiles = [tile(slug) for slug in settings.apps]
+        quick = "".join(quick_tile(slug) for slug in settings.quick)
+    # Keep a non-tile way to leave Forge even if every box is hidden.
+    escape = '' if web_library or "vizio" in settings.apps or "vizio" in settings.quick else '<button class="quick escape-home" data-action="vizio">VIZIO Home</button>'
+    gallery = settings.gallery()
+    photos = "".join(
+        f'<img class="wallpaper-photo{" active" if i==0 else ""}" src="background{"-"+str(i) if i else ""}.jpg?v={hashlib.sha256(p.image.encode()).hexdigest()[:12]}" alt="" style="object-position:{p.x}% {p.y}%;transform-origin:{p.x}% {p.y}%;--crop-scale:{p.zoom/100:.2f};--motion-scale:{p.zoom/100*1.045:.4f};transform:scale({p.zoom/100:.2f})">'
+        for i,p in enumerate(gallery))
     replacements = {
         "__TILES__": "\n".join(tiles),
         "__QUICK__": quick,
         "__SECTION__": "Website bookmarks" if web_library else "Streaming &amp; TV",
-        "__SUBTITLE__": "WEB LIBRARY" if web_library else "CUSTOM HOME",
+        "__SUBTITLE__": "WEB LIBRARY" if web_library else html.escape(settings.subtitle),
+        "__BRAND__": html.escape(settings.brand or title+" / LOCAL TV"),
+        "__ESCAPE__": escape,
+        "__APP_HIDDEN__": "" if web_library or tiles else "hidden",
+        "__QUICK_HIDDEN__": "" if quick else "hidden",
+        "__APP_COLS__": str(6 if web_library else 10-settings.app_size),
+        "__QUICK_COLS__": str(2 if web_library else 8-settings.quick_size),
+        "__APP_HEIGHT__": str(9+settings.app_size*1.8),
+        "__QUICK_HEIGHT__": str(5+settings.quick_size*.7),
+        "__PHOTO_INTERVAL__": str(settings.photo_interval),
+        "__PHOTO_MOTION__": "true" if settings.photo_motion else "false",
         "__WEB__": "true" if web_library else "false",
         "__MODE__": "PREVIEW" if preview else "LOCAL SESSION",
         "__TITLE__": html.escape(title),
@@ -295,7 +377,7 @@ def render_page(settings: Settings, preview: bool, resume=False, web_library=Fal
         "__SUBHEADING__": html.escape(subheading + "." if subheading else ""),
         "__TITLE_SIZE__": f"{title_size:.2f}",
         "__THEME__": html.escape(settings.theme),
-        "__PHOTO__": ('<img id="wallpaper" src="background.jpg?v=' + hashlib.sha256(settings.photo.encode()).hexdigest()[:12] + f'" alt="" style="object-position:{settings.photo_x}% {settings.photo_y}%;transform-origin:{settings.photo_x}% {settings.photo_y}%;transform:scale({settings.photo_zoom/100:.2f})">' if settings.photo else ""),
+        "__PHOTO__": '<div id="wallpaper">'+photos+'</div>' if gallery else "",
         "__MOTION__": "true" if settings.motion and not settings.photo else "false",
         "__WIDE__": "true" if not web_library and len(settings.apps) > 12 else "false",
         "__KEYS__": "← ↑ ↓ → NAVIGATE · OK SELECT · BACK FORGE" if web_library else "← ↑ ↓ → NAVIGATE · OK SELECT · HOME VIZIO",
@@ -321,6 +403,8 @@ class Bridge:
                 self.client.launch(4, "17", url)
 
     def action(self, action: str) -> str:
+        if action in QUICK_KEYS:
+            return self.remote(action.split(":",1)[1])
         if action not in self.apps and action not in INPUTS:
             raise ValueError("Unknown action.")
         app = self.apps.get(action)
@@ -461,8 +545,10 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
                 image=art.get(path[len(base+"artwork/"):])
                 if image:self.send_data(200,*image)
                 else:self.send_data(404,b"Not found","text/plain")
-            elif path == base + "background.jpg":
-                image = photo_bytes(studio.get().photo)
+            elif re.fullmatch(re.escape(base)+r"background(?:-[1-5])?\.jpg",path):
+                index = int(path.rsplit("-",1)[-1].split(".")[0]) if path != base+"background.jpg" else 0
+                gallery = studio.get().gallery()
+                image = photo_bytes(gallery[index].image) if index < len(gallery) else b""
                 self.send_data(200 if image else 404, image or b"Not found", "image/jpeg" if image else "text/plain")
             elif path in public_assets:
                 self.send_data(200, *public_assets[path])
@@ -503,7 +589,7 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
                 if self.headers.get_content_type() != "application/json":
                     raise ValueError("Expected JSON.")
                 size = int(self.headers.get("Content-Length", "0"))
-                limit = MAX_DESIGN_BYTES if path in (base+"studio/config",base+"studio/artwork") else 1024 if net_route else 256
+                limit = MAX_DESIGN_BYTES if path == base+"studio/config" else 512_000 if path == base+"studio/artwork" else 1024 if net_route else 256
                 if not 1 <= size <= limit:
                     raise ValueError("Invalid request size.")
                 data = json.loads(self.rfile.read(size))
@@ -560,7 +646,7 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
                             cancel_return()
                         result = selected.web_launch(site)
                         if not simulated and external is not None and studio.get().return_on_home:
-                            external((4, "17"), origin + base + "web")
+                            external((4, "17"), origin + base + ("" if data.get("source")=="home" else "web"))
                     elif path == base + "studio/action" and action.startswith("key:"):
                         if action == "key:home" and departure is not None:
                             departure()

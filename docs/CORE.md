@@ -76,11 +76,11 @@ Start the service with the TV **on**, wait for the reachable message, turn the T
 
 This is strictly opt-in: an extended Wi-Fi outage can look identical to standby, and a check/launch race is possible. It may switch the TV if it reconnects while stock Home is active, even without a power cycle. It deliberately does not restore after starting the service when a TV is already offline. Choose only one automatic restoration mode. Press Ctrl+C to stop a foreground service. To enable at boot, append the selected flag to the local systemd user unit as described above.
 
-On the initial V555-G4 beta hardware, the API was initially unreachable in standby, and after a normal power-on the API returned on/SmartCast/stock-Home. A later test with the VPN disconnected returned explicit standby while TCP remained reachable. The new reconnect policy is offline-tested; automatic restoration on hardware has not yet been demonstrated.
+On the initial V555-G4 beta hardware, the API was initially unreachable in standby, and after a normal power-on the API returned on/SmartCast/stock-Home. A later test with the VPN disconnected returned explicit standby while TCP remained reachable. The reconnect-only policy is offline-tested; the separate Forge Resume mode has one owner-confirmed successful restoration on this model.
 
 ## Forge Resume (experimental, explicit opt-in)
 
-A V555-G4 test showed that the power API can report unknown just before becoming unreachable, then show on/SmartCast/unknown with a blank screen when powered back on. A manual Core `open` recovered the custom launcher. Forge Resume is designed to recover this specific interrupted-session case, and is **not yet validated for automatic restoration on hardware**.
+A V555-G4 test showed that the power API can report unknown just before becoming unreachable, then show on/SmartCast/unknown with a blank screen when powered back on. A manual Core `open` recovered the custom launcher. Forge Resume is designed to recover this specific interrupted-session case. The first owner-confirmed V555-G4 automatic restoration with v0.4.0 used the stock-Home branch after a sustained outage; see the [hardware observation](COMPATIBILITY.md#first-automatic-forge-resume-result). The unknown-app launch branch, repeated cycles, and other models still require validation.
 
 ```sh
 python3 forge_core.py run --resume-session

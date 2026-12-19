@@ -8,7 +8,34 @@ Compatibility is determined by actual firmware and runtime behavior, not just th
 |---|---:|---|---|---|
 | VIZIO V555-G4 | 185 | 2.600.596.0-10 | 3.0.12-2507.0002 | Prototype paired successfully, displayed a custom web page and home interface, and accepted physical remote navigation. |
 
-The public VizioForge build generalizes that prototype and still needs end-to-end testing. Studio, Remote and the SDK were added in v0.2.0 and currently have offline tests. Manual Core launch and recovery were observed working on the V555-G4; automatic wake, reconnect and Resume remain experimental and require hardware testing; see [the standalone test matrix](STANDALONE.md). Use `--diagnose` or the Studio Diagnostics tab for a structured, privacy-filtered report. The source prototype's owner reported that it worked; individual streaming-app and input configurations were not systematically recorded. No other models are claimed as supported at this time.
+The public VizioForge build generalizes that prototype and still needs end-to-end testing. Studio, Remote and the SDK were added in v0.2.0 and currently have offline tests. Manual Core launch and recovery were observed working on the V555-G4, along with one successful Forge Resume power cycle. Automatic restoration remains opt-in and experimental; confirmed-standby and reconnect-only modes, unknown-app recovery, repeatability and other models still require hardware testing; see [the standalone test matrix](STANDALONE.md). Use `--diagnose` or the Studio Diagnostics tab for a structured, privacy-filtered report. The source prototype's owner reported that it worked; individual streaming-app and input configurations were not systematically recorded. No other models are claimed as supported at this time.
+
+## First automatic Forge Resume result
+
+**Owner-confirmed on December 18, 2026** — V555-G4, model group 185, firmware 2.600.596.0-10, VizioForge v0.4.0.
+
+| Test | Observed result |
+|---|---|
+| Core LAN-hosted launcher | Visible launch |
+| Manual recovery after blank screen | Visible launch |
+| Resume from the prior Forge session after off/on | Visible automatic relaunch; approximately five seconds after power-on, owner estimate |
+| Session detection | Private TV page presence observed before shutdown and again after relaunch |
+| Resume safety branch | Sustained API outage, then unknown app followed by confirmed stock Home; launch used the stock-Home branch |
+
+Sanitized observation (no device or network identifiers):
+
+```text
+own launcher session observed; monitoring
+observed transitional power state
+API unavailable after own session; measuring outage
+session outage confirmed; waiting for power on
+resume candidate: unknown (1/3)
+resume candidate: stock-home (1/2)
+Resume launch requested; verify on the TV.
+own launcher session observed; monitoring
+```
+
+The owner reported seeing VizioForge again without a manual launch after powering the TV on. The LAN host remained running. This is **one successful owner-observed trial**, not a benchmark, a proof of universal compatibility, a test of native-app/HDMI preservation, or a standalone firmware install. The unknown-app recovery branch did not actually trigger the launch in this trial. Further repeated tests and a negative-control trial from stock Home are encouraged.
 
 ## Report a result
 

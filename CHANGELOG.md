@@ -4,7 +4,7 @@
 
 - Separate opt-in session restoration based on TV-only, RAM-only page presence, confirmed previous Conjure session, standby/sustained outage, and bounded SmartCast startup observation.
 - Covers the observed unknown-power transition and on/SmartCast/unknown-app blank-screen case with explicit opt-in and final safety checks.
-- Manual Core launch and recovery confirmed by the V555-G4 owner; automatic restoration not yet confirmed.
+- Manual Core launch, recovery and one automatic Forge Resume restoration confirmed by the V555-G4 owner; other modes and hardware remain unverified.
 - Nine additional offline regression tests for session eligibility, presence access, one-shot recovery, expiration and cancellation.
 
 ## 0.3.3 — Wake startup settling

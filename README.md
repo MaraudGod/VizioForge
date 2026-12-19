@@ -8,7 +8,7 @@
 
 `Python 3.10+` · `Zero pip dependencies` · `MIT` · `v0.4.0`
 
-> Experimental community project. The original core prototype ran on a V555-G4. Studio, remote, themes, SDK and Forge Core are implemented and offline-tested. Manual Core launch and recovery were observed on V555-G4; automatic restoration still requires hardware validation. This is a network-hosted launcher, **not** a permanent Home-button replacement.
+> Experimental community project. The original core prototype ran on a V555-G4. Studio, remote, themes, SDK and Forge Core are implemented and offline-tested. Manual Core launch, recovery, and one automatic Forge Resume power-cycle test were owner-confirmed on V555-G4. Other models, restoration modes and app-preservation scenarios need hardware validation. This is a network-hosted launcher, **not** a permanent Home-button replacement.
 
 ## The Forge suite
 
@@ -139,7 +139,9 @@ GitHub Actions runs the offline tests. The project deliberately distinguishes si
 - [ ] Expanded real-TV compatibility matrix and verified app catalogs
 - [ ] Community theme submissions and additional layout templates
 - [x] Persistent Core host and opt-in, guarded standby-to-on restoration (offline-tested)
-- [ ] Verify wake restoration and inline rendering on retail hardware
+- [x] First owner-confirmed Forge Resume restoration on V555-G4
+- [ ] Repeat restoration tests, verify native app/HDMI preservation, expand hardware coverage
+- [ ] Verify confirmed-standby/reconnect modes and inline rendering on retail hardware
 - [ ] Establish whether supported TV-only persistence is possible
 - [ ] Evaluate additional VIZIO platforms and firmware versions
 

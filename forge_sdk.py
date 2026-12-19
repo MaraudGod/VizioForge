@@ -93,7 +93,7 @@ class TvClient:
         if not isinstance(token, str) or not token:
             raise RuntimeError("Pairing did not return an authentication token.")
         self.token = token
-        print("Pairing successful. Token retained in memory only.")
+        print("Pairing successful.")
 
     def launch(self, ns: int, app_id: str, message: str = "") -> None:
         self.request("/app/launch", {"VALUE": {"APP_ID": app_id, "NAME_SPACE": ns, "MESSAGE": message}})
@@ -117,6 +117,27 @@ class TvClient:
         value = (response.get("ITEMS") or [{}])[0].get("VALUE")
         if type(value) is int and value in (0, 1):
             return "on" if value == 1 else "standby"
+        return "unknown"
+
+    def current_app(self) -> tuple[int, str] | None:
+        """Read app identity only, deliberately discarding the MESSAGE (which may contain a private URL)."""
+        value = self.request("/app/current").get("ITEM", {}).get("VALUE")
+        if not isinstance(value, dict):
+            return None
+        ns, app = value.get("NAME_SPACE"), value.get("APP_ID")
+        if type(ns) is int and isinstance(app, str) and len(app) <= 64:
+            return ns, app
+        return None
+
+    def current_input(self) -> str:
+        """Classify the current input; never return a custom input name."""
+        value = (self.request(INPUT_PATH).get("ITEMS") or [{}])[0].get("VALUE")
+        if not isinstance(value, str):
+            return "unknown"
+        if value.upper() in ("CAST", "SMARTCAST", "VIZIO HOME"):
+            return "smartcast"
+        if value.upper() in ("HDMI-1", "HDMI-2", "HDMI-3", "HDMI-4", "HDMI1", "HDMI2", "HDMI3", "HDMI4", "COMP", "TV", "TUNER"):
+            return "other"
         return "unknown"
 
     def report(self) -> dict:

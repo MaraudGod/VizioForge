@@ -1,0 +1,127 @@
+import json
+import os
+import tempfile
+import unittest
+from dataclasses import asdict
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+import forge_core as core
+from forge_sdk import TvClient
+from launcher import Settings, StudioState
+
+
+class CoreTests(unittest.TestCase):
+    def sample(self):
+        return core.Profile("192.168.50.23", 7345, "192.168.50.24", 8745,
+                            "x" * 32, "EXAMPLE_TEST_ONLY", Settings())
+
+    def test_private_profile_round_trip(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "private" / "core.local.json"
+            profile = self.sample()
+            core.save_profile(path, profile, new=True)
+            self.assertEqual(core.read_profile(path), profile)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(path.parent.stat().st_mode & 0o777, 0o700)
+            with self.assertRaises(FileExistsError):
+                core.save_profile(path, profile, new=True)
+            profile.design = Settings("Cinema", "Hello", "violet")
+            core.save_profile(path, profile)
+            self.assertEqual(core.read_profile(path).design.title, "Cinema")
+            self.assertEqual(core.read_profile(path).url, profile.url)
+            path.chmod(0o644)
+            with self.assertRaises(ValueError):
+                core.read_profile(path)
+
+    def test_profile_rejects_symlink(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "profile.local.json"
+            core.save_profile(path, self.sample(), new=True)
+            link = Path(d) / "link.local.json"
+            link.symlink_to(path)
+            with self.assertRaises(OSError):
+                core.read_profile(link)
+
+    def test_profile_validation(self):
+        valid = {"schema": 1, **asdict(self.sample())}
+        for changes in ({"tv":"8.8.8.8"}, {"host":"127.0.0.1"}, {"port":80},
+                        {"session":"../test"}, {"token":"fake\nheader"}, {"api_port":9}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                core.parse_profile({**valid, **changes})
+
+    def test_boot_does_not_relaunch(self):
+        w = core.WakePolicy()
+        for _ in range(4):
+            self.assertFalse(w.observe("on", "smartcast", "stock-home"))
+
+    def test_wake_launch_once_then_manual_home_untouched(self):
+        w = core.WakePolicy()
+        self.assertFalse(w.observe("standby"))
+        self.assertFalse(w.observe("on","smartcast","stock-home"))
+        self.assertTrue(w.observe("on","smartcast","stock-home"))
+        for _ in range(4):
+            self.assertFalse(w.observe("on","smartcast","stock-home"))
+        self.assertFalse(w.observe("standby"))
+        self.assertFalse(w.observe("on","smartcast","stock-home"))
+        self.assertTrue(w.observe("on","smartcast","stock-home"))
+
+    def test_never_switch_from_other_app_or_input(self):
+        for i,a in (("other","stock-home"), ("smartcast","other"), ("smartcast","conjure"), ("unknown","stock-home"), ("smartcast","unknown")):
+            w = core.WakePolicy()
+            w.observe("standby")
+            self.assertFalse(w.observe("on",i,a))
+            self.assertFalse(w.observe("on","smartcast","stock-home"))
+            self.assertFalse(w.observe("on","smartcast","stock-home"))
+
+    def test_network_loss_not_sleep(self):
+        w = core.WakePolicy()
+        for state in ("on", "standby", "unknown", "on", "on"):
+            self.assertFalse(w.observe(state,"smartcast","stock-home"))
+
+    def test_safe_app_and_input_fields(self):
+        client = TvClient("192.168.50.23")
+        client.request = Mock(side_effect=[{"ITEM":{"VALUE":{"NAME_SPACE":4,"APP_ID":"1","MESSAGE":"http://private-url/"}}},
+                                           {"ITEMS":[{"VALUE":"SMARTCAST"}]},
+                                           {"ITEMS":[{"VALUE":"Private custom input"}]}])
+        self.assertEqual(client.current_app(), (4,"1"))
+        self.assertEqual(client.current_input(), "smartcast")
+        self.assertEqual(client.current_input(), "unknown")
+
+    def test_save_before_publishing_studio_change(self):
+        save = Mock(side_effect=OSError("disk unavailable"))
+        s = StudioState(Settings(), save)
+        with self.assertRaises(OSError):
+            s.update({"title":"New"})
+        self.assertEqual(s.get().title, "YOUR TV")
+        save.side_effect = None
+        s.update({"title":"New"})
+        self.assertEqual(s.get().title, "New")
+        save.assert_called_with(s.get())
+
+    def test_open_requires_healthy_service(self):
+        p = self.sample()
+        with patch("forge_core.local_address", return_value=p.host), patch("forge_core.urllib.request.build_opener") as builder, patch.object(core.Profile,"client") as client:
+            builder.return_value.open.side_effect = OSError("unreachable")
+            with self.assertRaises(OSError):
+                core.open_home(p)
+            client.assert_not_called()
+
+    def test_open_healthy_service_launches_fixed_url(self):
+        p = self.sample()
+        with patch("forge_core.local_address", return_value=p.host), patch("forge_core.urllib.request.build_opener") as builder, patch.object(core.Profile,"client") as client:
+            response = builder.return_value.open.return_value.__enter__.return_value
+            response.status = 200
+            response.read.return_value = b'<body data-demo="false">'
+            core.open_home(p)
+            client.return_value.launch.assert_called_once_with(4,"17",p.url)
+
+    def test_inline_probe_is_inert(self):
+        self.assertTrue(core.INLINE_PROBE.startswith("data:text/html,"))
+        from urllib.parse import unquote
+        self.assertNotIn("<script", unquote(core.INLINE_PROBE).lower())
+        self.assertNotIn("http://", unquote(core.INLINE_PROBE).lower())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 — Forge Core
+
+- Durable local pairing and stable session URL, with private atomic profile storage and persistent Studio designs.
+- Optional Linux user service for a continuously available host; manual launch checks host reachability.
+- Categorized read-only power/input/app status and experimental one-shot wake restoration.
+- Inert inline HTML probe and documented retail standalone research matrix.
+- Additional offline tests for profile security, failed persistence, and non-interrupting wake policy.
+
+Core is not a TV firmware modification. Wake restoration and inline rendering still require real-hardware verification.
+
 ## 0.2.0 — the Forge suite
 
 - Forge Studio: interactive visual editor, app visibility/order, six palettes, session configuration and JSON import/export.

@@ -1,0 +1,16 @@
+[Unit]
+Description=VizioForge Core local TV launcher
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/VizioForge
+ExecStart=/usr/bin/python3 %h/VizioForge/forge_core.py run
+Restart=on-failure
+RestartSec=15
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

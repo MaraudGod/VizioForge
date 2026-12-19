@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 
 from forge_sdk import TvClient, safe_report, local_tv_ip, INPUT_PATH, INPUTS, REMOTE_KEYS
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 WEB = Path(__file__).resolve().parent / "web"
 THEMES = ("matrix", "amber", "ice", "violet", "ember", "mono")
 
@@ -114,9 +114,10 @@ def read_settings(args) -> Settings:
 
 
 class StudioState:
-    """Session-only, validated design changes. Never writes user settings to disk."""
-    def __init__(self, settings: Settings):
+    """Validated design changes; optional private persistence for Forge Core."""
+    def __init__(self, settings: Settings, save=None):
         self._settings = settings
+        self._save = save
         self._lock = threading.Lock()
 
     def get(self) -> Settings:
@@ -126,6 +127,8 @@ class StudioState:
     def update(self, data: dict) -> Settings:
         settings = validate_settings(data)
         with self._lock:
+            if self._save is not None:
+                self._save(settings)
             self._settings = settings
         return settings
 
@@ -133,6 +136,7 @@ class StudioState:
         return {
             "version": __version__,
             "preview": preview,
+            "persistent": self._save is not None,
             "settings": asdict(self.get()),
             "themes": THEME_GALLERY,
             "apps": [{"id": a.slug, "label": a.label, "mark": a.mark, "accent": a.accent} for a in APPS],
@@ -233,8 +237,8 @@ def diagnose_client(client: TvClient, lock=None) -> dict:
     return report
 
 
-def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[str], origin: str):
-    studio = StudioState(settings)
+def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[str], origin: str, state=None):
+    studio = state if state is not None else StudioState(settings)
     expected_host = urlsplit(origin).netloc
     host_ip = urlsplit(origin).hostname
     public_assets = {
@@ -320,7 +324,7 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
                     raise ValueError("Expected object.")
                 if path == base + "studio/config":
                     updated = studio.update(data)
-                    self.json_response(200, {"ok": True, "message": "Design applied to this session.", "settings": asdict(updated)})
+                    self.json_response(200, {"ok": True, "message": "Design saved to the private Core profile." if studio._save is not None else "Design applied to this session.", "settings": asdict(updated)})
                 elif path == base + "studio/diagnostics":
                     self.json_response(200, {"ok": True, "report": bridge.diagnostics()})
                 elif path == base + "studio/relaunch":

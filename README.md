@@ -6,14 +6,15 @@
 
 **An open-source, local-first customization toolkit for compatible VIZIO SmartCast televisions.** Design a launcher, run it in your TV's own web runtime, control your native apps, and learn the protocol — without flashing firmware or installing a third-party TV OS.
 
-`Python 3.10+` · `Zero pip dependencies` · `MIT` · `v0.2.0`
+`Python 3.10+` · `Zero pip dependencies` · `MIT` · `v0.3.0`
 
-> Experimental community project. The original core prototype ran on a V555-G4. The new Studio, remote, themes and SDK are implemented and tested offline; real-device validation is ongoing. This is a network-hosted launcher, **not** a permanent Home-button replacement.
+> Experimental community project. The original core prototype ran on a V555-G4. Studio, remote, themes, SDK and Forge Core are implemented and offline-tested; real-device validation is ongoing. This is a network-hosted launcher, **not** a permanent Home-button replacement.
 
 ## The Forge suite
 
 | Tool | What it does |
 |---|---|
+| **Forge Core** | Always-on LAN host, persistent private pairing/design, optional experimental TV wake restoration |
 | **Forge Studio** | Visual editor with an interactive, simulated TV preview; customize branding, themes, app lineup and message; import/export private JSON designs |
 | **Forge Home** | Native TV web-runtime launcher supporting the physical remote, streaming shortcuts and HDMI navigation |
 | **Forge Themes** | Six data-rain palettes with [shareable presets](themes/): Matrix, Amber, Ice, Violet, Ember, Mono |
@@ -58,6 +59,19 @@ python3 launcher.py --tv YOUR_TV_IP --diagnose
 - `--no-launch`: start the bridge/Studio without opening the launcher automatically.
 - `--api-port 9000`: try the documented older API port when appropriate.
 
+## Always-on: Forge Core
+
+Want to shut your laptop and still use your custom TV home? Run Core on an always-on **Raspberry Pi, spare Linux computer, NAS with a Linux environment, or another local host**. It keeps the same local URL and private design across service restarts. No internet-hosted TV API is needed.
+
+```sh
+python3 forge_core.py setup --tv YOUR_TV_IP
+python3 forge_core.py run
+```
+
+In another terminal on that host, run `python3 forge_core.py open` to explicitly launch the home. `python3 forge_core.py link` shows the private Studio URL; `status` reports categorized TV state without credentials. The optional `run --on-wake` feature attempts one launch when a real standby-to-on transition and stock Home are observed. It does not wake the set, assumes nothing about unreachable devices, and is experimental.
+
+See [Forge Core](docs/CORE.md) for boot service, shutdown, security and test instructions; see [standalone research](docs/STANDALONE.md) for retail-TV experiments and remaining unknowns. A permanent TV-only Home replacement is **not established**.
+
 ## Why VizioForge?
 
 VIZIO API references and client libraries are incredibly valuable. VizioForge builds on that publicly documented protocol to bridge the gap between **what the TV can do** and **what an owner can actually build**.
@@ -76,6 +90,8 @@ We credit the existing work in [protocol notes](docs/PROTOCOL.md). The goal is n
 
 ## Knowledge base
 
+- [Always-on Forge Core](docs/CORE.md) — keep the local host available across restarts.
+- [Standalone research](docs/STANDALONE.md) — hardware experiments and limits.
 - [Getting started](docs/GETTING_STARTED.md) — connect, pair, launch and troubleshoot.
 - [Forge Studio](docs/STUDIO.md) — visual design and app ordering.
 - [Theme gallery](themes/README.md) — use and contribute theme presets.
@@ -100,13 +116,13 @@ We credit the existing work in [protocol notes](docs/PROTOCOL.md). The goal is n
        VIZIO TV + native applications
 ```
 
-Your streaming apps remain native. The TV authentication token stays in the host process, not in the webpage, config file or repository. No cloud service, paid API or third-party Python package is needed.
+Your streaming apps remain native. The interactive launcher keeps its TV token in memory; optional Forge Core stores it in a private owner-only profile outside the checkout. Neither puts it in the webpage or repository. No cloud service, paid API or third-party Python package is needed.
 
 ## Development
 
 ```sh
 python3 -m unittest discover -s tests -v
-python3 -m py_compile launcher.py forge_sdk.py
+python3 -m py_compile launcher.py forge_sdk.py forge_core.py
 node --check web/app.js
 node --check web/studio.js
 ```
@@ -122,7 +138,9 @@ GitHub Actions runs the offline tests. The project deliberately distinguishes si
 - [x] Dependency-free Python SDK and public documentation
 - [ ] Expanded real-TV compatibility matrix and verified app catalogs
 - [ ] Community theme submissions and additional layout templates
-- [ ] Explicit opt-in boot/relaunch management that does not interrupt native apps
+- [x] Persistent Core host and opt-in, guarded standby-to-on restoration (offline-tested)
+- [ ] Verify wake restoration and inline rendering on retail hardware
+- [ ] Establish whether supported TV-only persistence is possible
 - [ ] Evaluate additional VIZIO platforms and firmware versions
 
 ## Safety & limitations

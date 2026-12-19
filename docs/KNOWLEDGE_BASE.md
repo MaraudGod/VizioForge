@@ -25,3 +25,8 @@ Start here if you are new to Vizio customization. Choose the path that matches y
 7. If you want to develop a tool, read the SDK and protocol notes.
 
 This is a safe, reversible application-hosting workflow, not firmware reverse engineering. Compatibility varies; do not use unverified firmware packages or modify a bootloader to make a web launcher work.
+
+## Always-on and standalone research
+
+- [Forge Core](CORE.md): durable local service, setup, privacy and boot behavior.
+- [Standalone research](STANDALONE.md): evidence, inert inline probe and reproducible hardware tests.

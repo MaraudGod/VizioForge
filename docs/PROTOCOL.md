@@ -10,7 +10,7 @@ VizioForge uses a local host as a small authenticated bridge. It requests the te
           |                                                    |
           +---------------- HTTPS SmartCast API + AUTH ---------+
 
-The local server binds to the route's source IPv4 address, uses a random per-session path, serves a fixed set of files, checks client address and Host headers, and accepts a limited set of action names. The host keeps the token in memory. The browser never receives the TV token.
+The local server binds to the route's source IPv4 address, uses a random per-session path, serves a fixed set of files, checks client address and Host headers, and accepts a limited set of action names. The interactive host keeps the token in memory. Optional Forge Core stores the token in an owner-only local profile. The browser never receives the TV token.
 
 ## Read and write operations
 
@@ -21,6 +21,7 @@ The local server binds to the route's source IPv4 address, uses a random per-ses
 | PUT | /pairing/pair | Complete pairing using displayed PIN |
 | PUT | /app/launch | Open supported local app configurations or the hosted UI |
 | PUT | /key_command/ | Request one allowlisted remote key |
+| GET | /app/current | Categorize foreground app, discard private MESSAGE |
 | GET | /state/device/power_mode | Optional authenticated read-only power state |
 | GET | /menu_native/dynamic/tv_settings/devices/current_input | Obtain current input and fresh HASHVAL |
 | PUT | /menu_native/dynamic/tv_settings/devices/current_input | Request one of the supported HDMI inputs |
@@ -28,6 +29,10 @@ The local server binds to the route's source IPv4 address, uses a random per-ses
 Forge Studio is served to the host computer only; its preview route simulates actions while the separate Remote tab can send allowlisted real commands when paired. No raw API console or arbitrary proxy is exposed. Conjure launcher configuration is namespace 4, app ID "17", with the local URL in MESSAGE. The local browser action accepts known slugs only; the UI does not get direct unrestricted access to the API.
 
 The TV may use a locally non-matching HTTPS certificate. The client intentionally accepts it only for the explicit private numeric TV address and disables proxies and redirects. This does not protect against a malicious actor on the same LAN; use a trusted network.
+
+## Forge Core
+
+Core retains a stable private session URL, port, and profile. Its default mode never switches apps automatically. An opt-in observer checks confirmed standby followed by stock Home and SmartCast input; see [Core](CORE.md) and [standalone research](STANDALONE.md).
 
 ## Research references
 

@@ -18,7 +18,7 @@ body:
     id: results
     attributes:
       label: Observed results
-      description: PIN pairing, visible launcher, remote arrows/OK, individual native apps, HDMI and stock Home return. Clarify what was not tested.
+      description: PIN pairing, visible launcher, remote arrows/OK, individual native apps, HDMI and stock Home return. For Core: standby status, wake behavior, native-app preservation, host restart and inline probe. Clarify what was not tested.
     validations:
       required: true
   - type: checkboxes

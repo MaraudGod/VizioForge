@@ -17,7 +17,7 @@ Run `python3 launcher.py --preview` to try Studio without hardware, or run `pyth
 - **Import JSON:** choose a previously saved design and apply it when ready.
 - **Reset changes:** restore the most recently applied session design.
 
-Studio does not write your design to disk automatically. Save a local export if you want to reuse it with `--config`. Do not publish personal names, messages or screenshots in theme contributions.
+The interactive launcher does not write your design to disk automatically. With [Forge Core](CORE.md), applied designs are saved to the private Core profile and restored on restart. For the interactive launcher, save a local export if you want to reuse it with `--config`. Do not publish personal names, messages or screenshots in theme contributions.
 
 ## Preview safety
 

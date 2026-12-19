@@ -70,7 +70,7 @@
     request('studio/config',design).then(function(r){
       state.settings=clone(r.settings);design=clone(r.settings);renderDesign();refreshPreview();
       if(launch)return request('studio/relaunch',{}).then(function(r){status(r.message);});
-      status('Design applied to this session. Use Launch on TV to reload the physical screen.');
+      status((state.persistent?'Design saved to your private Core profile.':'Design applied to this session.')+' Use Launch on TV to reload the physical screen.');
     }).catch(function(e){status(e.message,true);}).finally(function(){busy=false;$('apply').disabled=false;$('launch').disabled=false;});
   }
   function saveJSON(filename,data){
@@ -126,7 +126,7 @@
   $('runReport').addEventListener('click',diagnostics);
   $('downloadReport').addEventListener('click',function(){if(lastReport)saveJSON('vizioforge-diagnostics.local.json',lastReport);});
   request('studio/state').then(function(result){
-    state=result;design=clone(result.settings);$('session').textContent=result.preview?'OFFLINE PREVIEW':'LOCAL TV SESSION';
+    state=result;design=clone(result.settings);$('session').textContent=result.preview?'OFFLINE PREVIEW':result.persistent?'FORGE CORE':'LOCAL TV SESSION';
     if(result.preview)$('launch').textContent='Simulate launch ↗';
     renderDesign();renderRemote();$('apply').disabled=false;$('launch').disabled=false;
     status('Ready. Customize the design or open Forge Remote.');

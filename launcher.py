@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 
 from forge_sdk import TvClient, safe_report, local_tv_ip, INPUT_PATH, INPUTS, REMOTE_KEYS
 
-__version__ = "0.3.2"
+__version__ = "0.3.3"
 WEB = Path(__file__).resolve().parent / "web"
 THEMES = ("matrix", "amber", "ice", "violet", "ember", "mono")
 

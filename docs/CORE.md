@@ -56,9 +56,11 @@ If desired, remove the sample unit and reload the manager. The private profile i
 After manual launch works, try `python3 forge_core.py run --on-wake` instead of the default run. For a systemd service, edit the installed unit's ExecStart to append `--on-wake`, then reload and restart. This behavior is **not yet verified on real hardware**. The observer:
 
 1. Requires a successful read explicitly reporting standby; a timeout does not count.
-2. Requires two consecutive on-state samples that identify both SmartCast input and the stock Home app.
+2. Allows a bounded 45-second settling window from the most recent confirmed standby sample for transient unknown app/input responses or transport loss. It requires two consecutive on-state samples that identify both SmartCast input and stock Home.
 3. Rechecks those conditions immediately before making the one launch request.
-4. Disarms after a launch, unknown response, other input/app, or connection failure. A later physical Home press must not cause a repeated launch.
+4. Disarms after a launch, an unknown power state or API rejection, route change, active non-stock app/input, or expiration. A later physical Home press must not cause a repeated launch.
+
+The foreground log reports confirmed standby, waiting for stock Home, confirmation, or the cancellation reason. Transient startup uncertainty never authorizes launching by itself.
 
 The observer never sends a power-on request or switches an HDMI input. Firmware status can be stale and there is a small check/launch race, so automatic restoration cannot guarantee zero interruption; keep it disabled if that matters. A TV whose API goes offline in standby will not qualify for automatic restoration. Try Quick Start only if desired (higher standby energy use); the setting does not guarantee API availability. Use `status` on your own hardware to establish the actual behavior. See [standalone research](STANDALONE.md).
 
@@ -74,7 +76,7 @@ Start the service with the TV **on**, wait for the reachable message, turn the T
 
 This is strictly opt-in: an extended Wi-Fi outage can look identical to standby, and a check/launch race is possible. It may switch the TV if it reconnects while stock Home is active, even without a power cycle. It deliberately does not restore after starting the service when a TV is already offline. Choose **one** of `--on-wake` or `--on-reconnect` (not both). Press Ctrl+C to stop a foreground service. To enable at boot, append the selected flag to the local systemd user unit as described above.
 
-On the initial V555-G4 beta hardware, the API was unreachable in standby, and after a normal power-on the API returned on/SmartCast/stock-Home. The new reconnect policy is offline-tested; automatic restoration on hardware has not yet been demonstrated.
+On the initial V555-G4 beta hardware, the API was initially unreachable in standby, and after a normal power-on the API returned on/SmartCast/stock-Home. A later test with the VPN disconnected returned explicit standby while TCP remained reachable. The new reconnect policy is offline-tested; automatic restoration on hardware has not yet been demonstrated.
 
 ## VPNs and changing LAN addresses
 

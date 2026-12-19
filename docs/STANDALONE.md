@@ -41,7 +41,7 @@ Record the categorized output each time. Only explicit `standby` qualifies for t
 
 ## Initial V555-G4 observations
 
-On the first owner-reported retail test (model group 185, firmware 2.600.596.0-10), Core paired successfully. The inline probe returned an accepted launch, and the read-only status identified Conjure, but the owner saw a black screen. After standby, the API returned unavailable and a TCP connection to its normal port timed out. After normal power-on the API reported on, SmartCast input and stock Home. The exact power-mode setting was not independently recorded. This establishes a useful reconnect signal for this model, not proof of true standby detection, installation or boot-time restoration.
+On the first owner-reported retail test (model group 185, firmware 2.600.596.0-10), Core paired successfully. The inline probe returned an accepted launch, and the read-only status identified Conjure, but the owner saw a black screen. After standby, the API returned unavailable and a TCP connection to its normal port timed out. After normal power-on the API reported on, SmartCast input and stock Home. The exact power-mode setting was not independently recorded. A later test with the VPN disconnected yielded explicit standby, SmartCast input and unknown app, with TCP reachable. The first wake restoration attempt did not visibly launch the custom screen; a bounded settling policy was added for further testing. These are observations, not proof of installation or automatic restoration.
 
 ## Community hardware matrix
 

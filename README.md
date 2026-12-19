@@ -6,7 +6,7 @@
 
 **An open-source, local-first customization toolkit for compatible VIZIO SmartCast televisions.** Design a launcher, run it in your TV's own web runtime, control your native apps, and learn the protocol — without flashing firmware or installing a third-party TV OS.
 
-`Python 3.10+` · `Zero pip dependencies` · `MIT` · `v0.3.2`
+`Python 3.10+` · `Zero pip dependencies` · `MIT` · `v0.3.3`
 
 > Experimental community project. The original core prototype ran on a V555-G4. Studio, remote, themes, SDK and Forge Core are implemented and offline-tested; real-device validation is ongoing. This is a network-hosted launcher, **not** a permanent Home-button replacement.
 
@@ -68,7 +68,7 @@ python3 forge_core.py setup --tv YOUR_TV_IP
 python3 forge_core.py run
 ```
 
-In another terminal on that host, run `python3 forge_core.py open` to explicitly launch the home. `python3 forge_core.py link` shows the private Studio URL; `status` reports categorized TV state without credentials. The optional `run --on-wake` feature attempts one launch when a real standby-to-on transition and stock Home are observed. For TVs whose API disappears in standby, `run --on-reconnect` attempts restoration after a sustained connection outage followed by two stock-Home samples. Both are experimental and never send a power-on command. Network reconnects are not proof of a power cycle.
+In another terminal on that host, run `python3 forge_core.py open` to explicitly launch the home. `python3 forge_core.py link` shows the private Studio URL; `status` reports categorized TV state without credentials. The optional `run --on-wake` feature attempts one launch when a real standby-to-on transition and stock Home are observed within a bounded startup window. For TVs whose API disappears in standby, `run --on-reconnect` attempts restoration after a sustained connection outage followed by two stock-Home samples. Both are experimental and never send a power-on command. Network reconnects are not proof of a power cycle.
 
 Using a VPN? Enable its permitted LAN access, then run `python3 forge_core.py doctor`. Core refuses changed routes rather than silently sending TV credentials through another network. A deliberate LAN address change can be handled with `rebind --host YOUR_LAN_IP`. See [Forge Core](docs/CORE.md) for boot service, shutdown, security and test instructions; see [standalone research](docs/STANDALONE.md) for retail-TV experiments and remaining unknowns. A permanent TV-only Home replacement is **not established**.
 

@@ -27,6 +27,7 @@ from launcher import Bridge, Settings, StudioState, handler_factory, local_addre
 DEFAULT_PROFILE = Path.home() / ".config" / "vizioforge" / "core.local.json"
 STOCK_HOME = (4, "1")
 POLL_SECONDS = 5
+WAKE_SETTLE_SECONDS = 45
 RECONNECT_MIN_SECONDS = 20
 RECONNECT_MIN_FAILURES = 3
 # Inert content only. No script, external resource, credential, or exploit.
@@ -122,52 +123,87 @@ def classify_app(app):
 
 
 class WakePolicy:
-    """A launch is permitted once after observed standby, then two stock-home samples.
-
-    A lost connection is not evidence of standby. Unknown, active apps, HDMI,
-    restart, and a manual return to stock Home must not repeatedly relaunch.
-    """
+    """Bounded one-shot restore after confirmed standby and stock Home."""
     def __init__(self):
         self.armed = False
         self.home_samples = 0
+        self.deadline = None
+        self.state = "idle"
 
-    def observe(self, power, input_kind="unknown", app_kind="unknown"):
+    def reset(self, reason="idle"):
+        self.armed = False
+        self.home_samples = 0
+        self.deadline = None
+        self.state = reason
+
+    def observe(self, power, input_kind="unknown", app_kind="unknown", *, now=None):
+        now = time.monotonic() if now is None else now
         if power == "standby":
             self.armed, self.home_samples = True, 0
-            return False
-        if power != "on":
-            self.armed, self.home_samples = False, 0
+            self.deadline = now + WAKE_SETTLE_SECONDS
+            self.state = "confirmed standby"
             return False
         if not self.armed:
             return False
+        if now > self.deadline:
+            self.reset("wake window expired")
+            return False
+        if power == "transport-unavailable":
+            # A transient startup outage may occur only AFTER explicit standby.
+            self.home_samples = 0
+            self.state = "waiting for TV during wake"
+            return False
+        if power != "on":
+            self.reset("wake canceled: unknown power or route")
+            return False
+        if input_kind == "other" or app_kind in ("other", "conjure"):
+            self.reset("wake canceled: non-stock input or app")
+            return False
         if input_kind != "smartcast" or app_kind != "stock-home":
-            self.armed, self.home_samples = False, 0
+            # Firmware may briefly report unknown while its UI comes online.
+            # Never launch on unknown; only wait within the bounded window.
+            self.home_samples = 0
+            self.state = "waiting for stock Home"
             return False
         self.home_samples += 1
         if self.home_samples < 2:
+            self.state = "stock Home observed; confirming"
             return False
-        self.armed, self.home_samples = False, 0
+        self.reset("stock Home confirmed")
         return True
 
 
-def watch_wake(bridge: Bridge, url: str, stopped: threading.Event):
+def watch_wake(bridge: Bridge, probe_client: TvClient, url: str, stopped: threading.Event):
     policy = WakePolicy()
+    last_state = None
     while not stopped.is_set():
         try:
-            with bridge.lock:
-                client = bridge.client
-                power = client.power_state()
-                inp = client.current_input() if power == "on" and policy.armed else "unknown"
-                app = classify_app(client.current_app()) if power == "on" and policy.armed else "unknown"
-                if policy.observe(power, inp, app):
-                    # Recheck immediately, rather than overriding a newly selected native app.
-                    if (not stopped.is_set() and client.power_state() == "on"
-                            and client.current_input() == "smartcast"
-                            and classify_app(client.current_app()) == "stock-home"):
-                        client.launch(4, "17", url)
-                        print("Wake restoration requested; verify on the TV.", flush=True)
-        except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
-            policy.observe("unknown")
+            power = probe_client.power_state()
+            inp = probe_client.current_input() if power == "on" and policy.armed else "unknown"
+            app = classify_app(probe_client.current_app()) if power == "on" and policy.armed else "unknown"
+            ready = policy.observe(power, inp, app)
+            if ready:
+                # Recheck immediately and never retry an ambiguous/rejected launch.
+                with bridge.lock:
+                    if (not stopped.is_set() and probe_client.power_state() == "on"
+                            and probe_client.current_input() == "smartcast"
+                            and classify_app(probe_client.current_app()) == "stock-home"):
+                        bridge.client.launch(4, "17", url)
+                        policy.state = "Wake restoration requested; verify on the TV."
+                    else:
+                        policy.state = "wake canceled: stock Home no longer confirmed"
+        except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            if isinstance(exc, RouteChanged):
+                policy.reset("wake paused: LAN route changed")
+            elif transport_unavailable(exc) and policy.armed:
+                policy.observe("transport-unavailable")
+            elif policy.armed:
+                policy.reset("wake canceled: API state read failed")
+            else:
+                policy.state = "TV not confirmed reachable"
+        if policy.state != last_state:
+            print("Forge Core wake: " + policy.state, flush=True)
+            last_state = policy.state
         stopped.wait(POLL_SECONDS)
 
 
@@ -318,7 +354,7 @@ def serve(path, profile, on_wake, on_reconnect=False):
     mode = "reconnect (experimental)" if on_reconnect else "confirmed standby (experimental)" if on_wake else "disabled"
     print("Forge Core serving. Automatic restoration: " + mode + ".", flush=True)
     if on_wake:
-        threading.Thread(target=watch_wake, args=(bridge, profile.url, stopped), daemon=True).start()
+        threading.Thread(target=watch_wake, args=(bridge, profile.client(timeout=3), profile.url, stopped), daemon=True).start()
     elif on_reconnect:
         threading.Thread(target=watch_reconnect, args=(bridge, profile.client(timeout=3), profile.url, stopped), daemon=True).start()
     try:

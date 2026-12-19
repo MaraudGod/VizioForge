@@ -67,12 +67,43 @@ class CoreTests(unittest.TestCase):
         self.assertTrue(w.observe("on","smartcast","stock-home"))
 
     def test_never_switch_from_other_app_or_input(self):
-        for i,a in (("other","stock-home"), ("smartcast","other"), ("smartcast","conjure"), ("unknown","stock-home"), ("smartcast","unknown")):
+        for i,a in (("other","stock-home"), ("smartcast","other"), ("smartcast","conjure")):
             w = core.WakePolicy()
             w.observe("standby")
             self.assertFalse(w.observe("on",i,a))
             self.assertFalse(w.observe("on","smartcast","stock-home"))
             self.assertFalse(w.observe("on","smartcast","stock-home"))
+
+    def test_wake_allows_transient_unknown_during_bounded_startup(self):
+        w = core.WakePolicy()
+        w.observe("standby", now=0)
+        self.assertFalse(w.observe("on", "unknown", "unknown", now=5))
+        self.assertFalse(w.observe("transport-unavailable", now=10))
+        self.assertFalse(w.observe("on", "smartcast", "stock-home", now=15))
+        self.assertTrue(w.observe("on", "smartcast", "stock-home", now=20))
+
+    def test_wake_timeout_never_relaunches_later(self):
+        w = core.WakePolicy()
+        w.observe("standby", now=0)
+        self.assertFalse(w.observe("on", "smartcast", "unknown", now=10))
+        self.assertFalse(w.observe("on", "smartcast", "stock-home", now=46))
+        self.assertFalse(w.observe("on", "smartcast", "stock-home", now=51))
+
+    def test_wake_unknown_resets_consecutive_samples(self):
+        w = core.WakePolicy()
+        w.observe("standby", now=0)
+        self.assertFalse(w.observe("on", "smartcast", "stock-home", now=5))
+        self.assertFalse(w.observe("on", "smartcast", "unknown", now=10))
+        self.assertFalse(w.observe("on", "smartcast", "stock-home", now=15))
+        self.assertTrue(w.observe("on", "smartcast", "stock-home", now=20))
+
+    def test_wake_native_app_cancels_immediately(self):
+        w = core.WakePolicy()
+        w.observe("standby", now=0)
+        self.assertFalse(w.observe("on", "smartcast", "unknown", now=5))
+        self.assertFalse(w.observe("on", "smartcast", "other", now=10))
+        self.assertFalse(w.observe("on", "smartcast", "stock-home", now=15))
+        self.assertFalse(w.observe("on", "smartcast", "stock-home", now=20))
 
     def test_network_loss_not_sleep(self):
         w = core.WakePolicy()

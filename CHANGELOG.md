@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.3 — Wake startup settling
+
+- Allow a bounded 45-second window after confirmed standby for transient unknown app/input state or connection loss, without launching until two consecutive stock-Home samples.
+- Stop immediately for native apps, HDMI, route change or expired window.
+- Emit categorized wake state transitions and use a shorter read-only observer timeout.
+- Document the hardware-confirmed standby response; restoration remains experimental.
+- Four new wake-policy regression tests.
+
 ## 0.3.2 — LAN route diagnostics
 
 - New privacy-safe `doctor` and explicit `rebind --host` commands.

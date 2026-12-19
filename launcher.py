@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import getpass
 import html
+import ipaddress
 import json
 import os
 import re
@@ -20,7 +21,7 @@ from urllib.parse import urlsplit
 
 from forge_sdk import TvClient, safe_report, local_tv_ip, INPUT_PATH, INPUTS, REMOTE_KEYS
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 WEB = Path(__file__).resolve().parent / "web"
 THEMES = ("matrix", "amber", "ice", "violet", "ember", "mono")
 
@@ -65,17 +66,68 @@ APP_SLUGS = tuple(app.slug for app in APPS)
 
 
 @dataclass(frozen=True)
+class Website:
+    id: str
+    label: str
+    url: str
+
+
+def validate_web_url(url: str) -> str:
+    """Accept ordinary HTTPS domain URLs; never fetch, resolve or proxy them."""
+    if not isinstance(url, str) or not 1 <= len(url) <= 384:
+        raise ValueError("Website URL must be 1–384 characters.")
+    if any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in url) or chr(92) in url or not url.isascii():
+        raise ValueError("Website URL contains invalid characters.")
+    parsed = urlsplit(url)
+    host = parsed.hostname or ""
+    if parsed.scheme != "https" or parsed.username is not None or parsed.password is not None or parsed.port not in (None, 443):
+        raise ValueError("Use an HTTPS website without credentials or a custom port.")
+    if len(host) > 253 or not re.fullmatch(r"(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z][a-zA-Z0-9-]{1,62}", host):
+        raise ValueError("Use a public domain name, not a numeric or local address.")
+    if host.lower().split(".")[-1] in {"local", "localhost", "internal", "home", "lan", "test", "invalid", "onion"}:
+        raise ValueError("Local and special-use domain names are not supported.")
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("IP literals are not supported.")
+    return url
+
+
+def validate_websites(raw) -> tuple[Website, ...]:
+    if not isinstance(raw, (list, tuple)) or len(raw) > 12:
+        raise ValueError("Use at most 12 websites.")
+    result = []
+    ids = set()
+    for entry in raw:
+        if isinstance(entry, Website):
+            entry = asdict(entry)
+        if not isinstance(entry, dict) or set(entry) != {"id", "label", "url"}:
+            raise ValueError("Website needs id, label and url.")
+        id_, label = entry["id"], entry["label"]
+        if not isinstance(id_, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", id_) or id_ in ids:
+            raise ValueError("Website IDs must be unique lowercase slugs.")
+        if not isinstance(label, str) or not 1 <= len(label.strip()) <= 24 or any(ord(c) < 32 for c in label):
+            raise ValueError("Website title must contain 1–24 characters.")
+        result.append(Website(id_, label.strip(), validate_web_url(entry["url"])))
+        ids.add(id_)
+    return tuple(result)
+
+
+@dataclass(frozen=True)
 class Settings:
     title: str = "YOUR TV"
     message: str = "Make it yours."
     theme: str = "matrix"
     apps: tuple[str, ...] = APP_SLUGS
+    websites: tuple[Website, ...] = ()
 
 
 def validate_settings(data: dict) -> Settings:
     if not isinstance(data, dict):
         raise ValueError("Config must be a JSON object.")
-    unknown = set(data) - {"title", "message", "theme", "apps"}
+    unknown = set(data) - {"title", "message", "theme", "apps", "websites"}
     if unknown:
         raise ValueError("Unexpected config keys.")
     title = data.get("title", "YOUR TV")
@@ -97,7 +149,7 @@ def validate_settings(data: dict) -> Settings:
     # Always preserve an escape route to stock VIZIO Home.
     if "vizio" not in apps:
         apps = list(apps) + ["vizio"]
-    return Settings(title.strip(), message.strip(), theme, tuple(apps))
+    return Settings(title.strip(), message.strip(), theme, tuple(apps), validate_websites(data.get("websites", [])))
 
 
 def read_settings(args) -> Settings:
@@ -145,7 +197,7 @@ class StudioState:
         }
 
 
-def render_page(settings: Settings, preview: bool, resume=False) -> bytes:
+def render_page(settings: Settings, preview: bool, resume=False, web_library=False) -> bytes:
     title = settings.title.upper()
     words = title.split(maxsplit=1)
     heading, subheading = words[0], words[1] if len(words) > 1 else ""
@@ -156,8 +208,20 @@ def render_page(settings: Settings, preview: bool, resume=False) -> bytes:
     for slug in settings.apps:
         a = app_index[slug]
         tiles.append(f'<button class="tile" data-action="{html.escape(a.slug)}" style="--accent:{a.accent}" aria-label="{html.escape(a.label)}"><span class="mark" aria-hidden="true">{html.escape(a.mark)}</span><span class="name">{html.escape(a.label)}</span></button>')
+    if web_library:
+        heading, subheading, title_size = "FORGE", "WEB", 7.45
+        tiles = [f'<button class="tile" data-action="web:{html.escape(site.id)}" style="--accent:var(--bright)" aria-label="{html.escape(site.label)}"><span class="mark" aria-hidden="true">WWW</span><span class="name">{html.escape(site.label)}</span></button>' for site in settings.websites]
+        if not tiles:
+            tiles = ['<p class="web-empty">No bookmarks yet. Add websites in Forge Studio.</p>']
+        quick = '<button class="quick" data-action="return-forge"><span class="qicon">←</span><span>Forge Home</span></button><button class="quick" data-action="vizio"><span class="qicon">V</span><span>VIZIO Home</span></button>'
+    else:
+        quick = '<button class="quick" data-action="hdmi1"><span class="qicon">01</span><span>HDMI 1</span></button><button class="quick" data-action="hdmi2"><span class="qicon">02</span><span>HDMI 2</span></button><button class="quick" data-action="hdmi3"><span class="qicon">03</span><span>HDMI 3</span></button><button class="quick" data-action="web-library"><span class="qicon">WEB</span><span>Web Library</span></button><button class="quick" data-action="love"><span class="qicon">◆</span><span>Message</span></button>'
     replacements = {
         "__TILES__": "\n".join(tiles),
+        "__QUICK__": quick,
+        "__SECTION__": "Website bookmarks" if web_library else "Streaming &amp; TV",
+        "__SUBTITLE__": "WEB LIBRARY" if web_library else "CUSTOM HOME",
+        "__WEB__": "true" if web_library else "false",
         "__MODE__": "PREVIEW" if preview else "LOCAL SESSION",
         "__TITLE__": html.escape(title),
         "__HEADING__": html.escape(heading),
@@ -199,6 +263,14 @@ class Bridge:
                 self.client.switch_input(action)
         return f"{label}: TV accepted request. Confirm the result on the physical screen."
 
+    def web_launch(self, website: Website) -> str:
+        url = validate_web_url(website.url)
+        if self.client is None:
+            return f"Preview: {website.label} would open on your TV."
+        with self.lock:
+            self.client.launch(4, "17", url)
+        return f"{website.label}: TV accepted website launch. Confirm rendering."
+
     def remote(self, key: str) -> str:
         if key not in REMOTE_KEYS:
             raise ValueError("Unknown remote key.")
@@ -238,7 +310,7 @@ def diagnose_client(client: TvClient, lock=None) -> dict:
     return report
 
 
-def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[str], origin: str, state=None, presence=None):
+def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[str], origin: str, state=None, presence=None, departure=None, arrival=None):
     studio = state if state is not None else StudioState(settings)
     expected_host = urlsplit(origin).netloc
     host_ip = urlsplit(origin).hostname
@@ -288,12 +360,14 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
             if not self.authorized():
                 self.send_data(404, b"Not found", "text/plain")
                 return
-            if path == base:
-                self.send_data(200, render_page(studio.get(), bridge.client is None, presence is not None), "text/html; charset=utf-8")
+            if path in (base, base + "web"):
+                if arrival is not None and bridge.client is not None and self.client_address[0] == bridge.client.ip:
+                    arrival()
+                self.send_data(200, render_page(studio.get(), bridge.client is None, presence is not None, path.endswith("/web")), "text/html; charset=utf-8")
             elif path in public_assets:
                 self.send_data(200, *public_assets[path])
-            elif self.studio_authorized() and path == base + "preview":
-                self.send_data(200, render_page(studio.get(), True), "text/html; charset=utf-8")
+            elif self.studio_authorized() and path in (base + "preview", base + "preview-web"):
+                self.send_data(200, render_page(studio.get(), True, web_library=path.endswith("preview-web")), "text/html; charset=utf-8")
             elif self.studio_authorized() and path == base + "studio/state":
                 self.json_response(200, studio.payload(bridge.client is None))
             elif self.studio_authorized() and path in studio_assets:
@@ -342,12 +416,23 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
                     action = data.get("action")
                     if not isinstance(action, str):
                         raise ValueError("Invalid action.")
-                    if path == base + "preview-action":
-                        result = Bridge(None).action(action)
+                    simulated = path == base + "preview-action"
+                    selected = Bridge(None) if simulated else bridge
+                    if action.startswith("web:"):
+                        site = next((w for w in studio.get().websites if w.id == action[4:]), None)
+                        if site is None:
+                            raise ValueError("Unknown website bookmark.")
+                        if not simulated and departure is not None:
+                            departure()
+                        result = selected.web_launch(site)
                     elif path == base + "studio/action" and action.startswith("key:"):
+                        if action == "key:home" and departure is not None:
+                            departure()
                         result = bridge.remote(action[4:])
                     else:
-                        result = bridge.action(action)
+                        if not simulated and departure is not None and (action in bridge.apps or action in INPUTS):
+                            departure()
+                        result = selected.action(action)
                     self.reply(200, True, result)
             except (ValueError, AttributeError, KeyError, TypeError):
                 self.reply(400, False, "Invalid action or configuration.")

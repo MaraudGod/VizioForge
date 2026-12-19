@@ -15,6 +15,7 @@
 <div class="shell">
 <nav class="nav" aria-label="Forge tools">
   <button class="navbtn active" data-panel="design" type="button" aria-pressed="true"><span class="navicon">◈</span>Design</button>
+  <button class="navbtn" data-panel="websites" type="button" aria-pressed="false"><span class="navicon">↗</span>Web Library</button>
   <button class="navbtn" data-panel="remote" type="button" aria-pressed="false"><span class="navicon">⌘</span>Remote</button>
   <button class="navbtn" data-panel="diagnostics" type="button" aria-pressed="false"><span class="navicon">⌁</span>Diagnostics</button>
 </nav>
@@ -41,6 +42,21 @@
         <div id="appList" class="app-list"></div>
       </div>
     </div>
+  </div>
+</section>
+<section id="websites" class="panel" hidden>
+  <div class="heading"><div><h1>Forge Web.</h1><p>Save websites to launch directly in your TV's web runtime.</p></div><button type="button" id="saveWeb" class="primary" disabled>Save web library</button></div>
+  <div class="card">
+    <h2>Add or edit a bookmark</h2>
+    <label for="siteTitle">Website name</label><input id="siteTitle" maxlength="24" autocomplete="off" placeholder="Example">
+    <label for="siteUrl">HTTPS address</label><input id="siteUrl" maxlength="384" type="url" autocomplete="off" placeholder="https://example.com/">
+    <div class="actions editor-actions"><button id="addWebsite" class="primary" type="button">Add bookmark</button><button id="cancelWebsite" type="button" hidden>Cancel edit</button></div>
+    <p class="compact">Only use sites and content you are authorized to access. Do not save URLs containing private access tokens. Some websites may not work with a TV remote or embedded browser.</p>
+  </div>
+  <div class="card spaced">
+    <div class="preview-header"><h2>Saved websites</h2><span class="muted" id="websiteCount"></span></div>
+    <div id="siteList"></div>
+    <p class="compact">Save your changes, then choose Web Library on Forge Home. Use the physical Home button to exit a website and Launch on TV to return to Forge.</p>
   </div>
 </section>
 <section id="remote" class="panel" hidden>

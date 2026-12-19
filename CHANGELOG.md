@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 — Forge Web
+
+- Owner-configured HTTPS website bookmarks in Studio, a separate remote-friendly TV Web Library, and editable order.
+- Bookmark launches use the paired local API; no proxy, scraping, bundled streaming directory or raw URL action.
+- Offline simulated bookmark launches, private Core persistence, and cancellation of session restoration when intentionally leaving Forge through its controls.
+- Added validation, regression tests and a website compatibility guide. Physical website playback and remote behavior still need validation.
+
 ## 0.4.0 — Forge Resume (experimental)
 
 - Separate opt-in session restoration based on TV-only, RAM-only page presence, confirmed previous Conjure session, standby/sustained outage, and bounded SmartCast startup observation.

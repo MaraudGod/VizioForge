@@ -33,7 +33,7 @@ button{cursor:pointer;font-family:inherit;-webkit-appearance:none;appearance:non
 .tile.focused,.quick.focused{outline:none;transform:translateY(-1px) scale(1.025);z-index:5;border-color:var(--focus);box-shadow:0 0 0 .12vw var(--focus),0 0 1.5vw rgba(69,255,125,.38),inset 0 0 1.8vw rgba(58,255,118,.08)}
 .tile.focused:before{width:4px;background:#b8ffd2}
 .tile.focused:after{opacity:.16}
-.quickrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-gap:.85vw}
+.quickrow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-gap:.85vw}
 .quick{display:flex;align-items:center;height:7.7vh;background:rgba(6,22,13,.97);border:1px solid #245036;border-radius:.48vw;text-align:left;padding:0 .95vw;font-size:1.28vw;font-weight:700;transition:transform .16s,border-color .16s}
 .quick .qicon{font:700 1.04vw Menlo,Consolas,monospace;color:var(--bright);letter-spacing:.05em;border:1px solid #35744e;padding:.55vh .45vw;border-radius:.25vw;margin-right:.85vw}
 .quick .detail{margin-left:auto;color:#69a684;font:400 .82vw Menlo,Consolas,monospace}
@@ -75,3 +75,5 @@ body:not([data-theme="matrix"]) .brand,body:not([data-theme="matrix"]) .day,body
 body:not([data-theme="matrix"]) .section-title:after{background:linear-gradient(90deg,var(--edge),transparent)}
 body:not([data-theme="matrix"]) footer{border-color:var(--edge)}
 .tiles{grid-template-rows:none;grid-auto-rows:15.2vh}
+
+body[data-web="true"] .quickrow{grid-template-columns:repeat(2,minmax(0,1fr));max-width:43vw}.web-empty{grid-column:1/-1;color:var(--text);font-size:1.6vw;padding:2vh 0}

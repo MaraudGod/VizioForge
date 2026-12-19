@@ -326,10 +326,27 @@ class SessionPresence:
     def __init__(self):
         self._lock = threading.Lock()
         self._last = None
+        self._enabled = True
+        self._generation = 0
+
+    def invalidate(self):
+        with self._lock:
+            self._enabled = False
+            self._last = None
+            self._generation += 1
+
+    def activate(self):
+        with self._lock:
+            self._enabled = True
+
+    def generation(self):
+        with self._lock:
+            return self._generation
 
     def mark(self):
         with self._lock:
-            self._last = time.monotonic()
+            if self._enabled:
+                self._last = time.monotonic()
 
     def fresh(self, now=None):
         now = time.monotonic() if now is None else now
@@ -451,7 +468,11 @@ class ResumePolicy:
 def watch_resume(bridge: Bridge, client: TvClient, presence: SessionPresence, url: str, stopped: threading.Event):
     policy = ResumePolicy()
     last_state = None
+    generation = presence.generation()
     while not stopped.is_set():
+        if generation != presence.generation():
+            generation = presence.generation()
+            policy.reset("resume paused: left Forge")
         try:
             power = client.power_state()
         except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as exc:
@@ -472,7 +493,8 @@ def watch_resume(bridge: Bridge, client: TvClient, presence: SessionPresence, ur
                         if (not stopped.is_set() and client.power_state() == "on"
                                 and client.current_input() == "smartcast"
                                 and classify_app(client.current_app()) == ready
-                                and not presence.fresh()):
+                                and not presence.fresh()
+                                and generation == presence.generation()):
                             bridge.client.launch(4, "17", url)
                             policy.state = "Resume launch requested; verify on the TV."
                         else:
@@ -516,7 +538,9 @@ def serve(path, profile, on_wake, on_reconnect=False, resume_session=False):
     server = ThreadingHTTPServer((profile.host, profile.port), BaseHTTPRequestHandler)
     server.daemon_threads = True
     server.RequestHandlerClass = handler_factory(bridge, profile.design, profile.base,
-                                                {profile.host, profile.tv}, profile.origin, state, presence.mark if presence else None)
+                                                {profile.host, profile.tv}, profile.origin, state, presence.mark if presence else None,
+                                                presence.invalidate if presence else None,
+                                                presence.activate if presence else None)
     stopped = threading.Event()
     def stop(*_):
         stopped.set()

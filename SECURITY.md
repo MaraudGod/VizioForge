@@ -21,3 +21,5 @@ Do not post tokens, PINs, serials, network addresses, raw device responses, iden
 Please use GitHub's private vulnerability-reporting feature if enabled. If it is not enabled, open an issue requesting a private communication channel without posting exploit details or secrets. Include the affected version, impact, sanitized reproduction and a proposed mitigation if available.
 
 Do not test attacks against televisions or networks you do not own or administer. This repository does not distribute exploit payloads or proprietary firmware.
+
+Forge Web stores user-chosen HTTPS bookmarks privately. The bridge launches only saved bookmark IDs and does not retrieve external content. Domain validation is not DNS or redirect verification. External sites run in the TV runtime and are untrusted; never put pairing tokens, personal access links or secrets into bookmarks or share exported designs without review.

@@ -43,6 +43,42 @@ class StudioTests(unittest.TestCase):
         seen.assert_called_once_with()
         self.client.launch.assert_not_called()
 
+    def test_saved_web_library(self):
+        self.client.ip = "192.168.50.20"
+        departed, arrived = Mock(), Mock()
+        self.factory = l.handler_factory(self.bridge,l.Settings(),"/test/",{"192.168.50.10","192.168.50.20"},"http://192.168.50.10:8080",departure=departed,arrival=arrived)
+        sites = [{"id":"example","label":"Example <Site>","url":"https://example.com/"}]
+        self.assertEqual(self.handle("/test/studio/config", {"websites":sites})[0],200)
+        self.assertIn(b'data-action="web-library"',self.handle("/test/")[1])
+        self.assertIn(b'data-action="netflix"',self.handle("/test/")[1])
+        self.assertIn(b'data-action="return-forge"',self.handle("/test/web",client=self.client.ip)[1])
+        arrived.assert_called_once_with()
+        page=self.handle("/test/preview-web")[1]
+        self.assertIn(b'Example &lt;Site&gt;',page)
+        self.assertNotIn(b'https://example.com/',page)
+        self.assertEqual(self.handle("/test/preview-web",client=self.client.ip)[0],404)
+        self.assertIn(b"Preview:",self.handle("/test/preview-action",{"action":"web:example"})[1])
+        self.client.launch.assert_not_called()
+        departed.assert_not_called()
+        self.assertEqual(self.handle("/test/action",{"action":"web:unknown"},client=self.client.ip)[0],400)
+        departed.assert_not_called()
+        self.assertEqual(self.handle("/test/action",{"action":"web:example","url":"https://unexpected.example.com/"},client=self.client.ip)[0],200)
+        self.client.launch.assert_called_once_with(4,"17","https://example.com/")
+        departed.assert_called_once_with()
+        self.assertEqual(self.handle("/test/action",{"action":"web:example"},client=self.client.ip,origin="https://example.com")[0],403)
+
+    def test_web_settings_validation(self):
+        self.assertEqual(l.validate_settings({}).websites,())
+        for url in ("http://example.com","javascript:alert(1)","data:text/html,test","https://localhost/","https://127.0.0.1/","https://example.local/","https://user:pass@example.com/","https://example.com:8080/","https://example.com/a b","https://example.com/"+chr(92)+"test","https://example.com/é","https://[::1]/"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                l.validate_web_url(url)
+        site={"id":"example","label":"Example","url":"https://example.com/"}
+        self.assertEqual(l.validate_settings({"websites":[site]}).websites[0].url,site["url"])
+        with self.assertRaises(ValueError):l.validate_websites([site,site])
+        with self.assertRaises(ValueError):l.validate_websites([site]*13)
+        with self.assertRaises(ValueError):l.validate_websites([{**site,"id":"../path"}])
+        with self.assertRaises(ValueError):l.validate_websites([{**site,"label":" "}])
+
     def test_studio_is_host_only(self):
         for path in ("studio","studio/state","studio.css","studio.js","preview"):
             self.assertEqual(self.handle("/test/"+path)[0],200)

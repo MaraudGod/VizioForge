@@ -7,7 +7,7 @@
 <title>__TITLE__</title>
 <link rel="stylesheet" href="style.css">
 </head>
-<body data-theme="__THEME__" data-demo="__DEMO__" data-resume="__RESUME__" style="--title-size:__TITLE_SIZE__vw">
+<body data-theme="__THEME__" data-demo="__DEMO__" data-resume="__RESUME__" data-web="__WEB__" style="--title-size:__TITLE_SIZE__vw">
 <canvas id="rain" aria-hidden="true"></canvas>
 <div class="vignette"></div><div class="scan"></div>
 <main>
@@ -16,20 +16,17 @@
   <div class="topright"><span class="state" id="linkState">__MODE__</span><span>•</span><span>SMARTCAST</span></div>
 </header>
 <section class="hero">
-  <div><h1>__HEADING__<span>__SUBHEADING__</span></h1><p class="sub">CUSTOM HOME</p></div>
+  <div><h1>__HEADING__<span>__SUBHEADING__</span></h1><p class="sub">__SUBTITLE__</p></div>
   <div class="clock"><div class="time" id="time">--:--</div><div class="day" id="date"></div></div>
 </section>
-<section class="section" aria-label="Streaming apps">
-  <div class="section-title">Streaming &amp; TV</div>
+<section class="section" aria-label="__SECTION__">
+  <div class="section-title">__SECTION__</div>
   <div class="tiles" id="appGrid">__TILES__</div>
 </section>
 <section class="section" aria-label="Quick access">
   <div class="section-title">Quick access</div>
   <div class="quickrow" id="quickGrid">
-    <button class="quick" data-action="hdmi1"><span class="qicon">01</span><span>HDMI 1</span></button>
-    <button class="quick" data-action="hdmi2"><span class="qicon">02</span><span>HDMI 2</span></button>
-    <button class="quick" data-action="hdmi3"><span class="qicon">03</span><span>HDMI 3</span></button>
-    <button class="quick" data-action="love"><span class="qicon">◆</span><span>Message</span></button>
+    __QUICK__
   </div>
 </section>
 <footer><span id="status" role="status">Select an app or input.</span><span class="keys">← ↑ ↓ → NAVIGATE &nbsp; · &nbsp; OK SELECT &nbsp; · &nbsp; HOME VIZIO</span></footer>

@@ -16,6 +16,28 @@ class CoreTests(unittest.TestCase):
         return core.Profile("192.168.50.23", 7345, "192.168.50.24", 8745,
                             "x" * 32, "EXAMPLE_TEST_ONLY", Settings())
 
+    def test_web_bookmarks_round_trip_and_session_departure(self):
+        from launcher import Website
+        sample = self.sample()
+        profile = core.Profile(sample.tv, sample.api_port, sample.host, sample.port,
+                               sample.session, sample.token, Settings(websites=(Website("example","Example","https://example.com/"),)))
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "private" / "core.local.json"
+            core.save_profile(path, profile, new=True)
+            self.assertEqual(core.read_profile(path), profile)
+        presence = core.SessionPresence()
+        presence.mark()
+        self.assertTrue(presence.fresh())
+        generation = presence.generation()
+        presence.invalidate()
+        self.assertGreater(presence.generation(), generation)
+        presence.mark()
+        self.assertFalse(presence.fresh())
+        presence.activate()
+        self.assertFalse(presence.fresh())
+        presence.mark()
+        self.assertTrue(presence.fresh())
+
     def test_private_profile_round_trip(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "private" / "core.local.json"

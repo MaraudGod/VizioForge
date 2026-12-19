@@ -32,6 +32,8 @@
   function activate(i){
     if(busy||loveOpen)return;
     var n=nodes[i],action=n.getAttribute('data-action');
+    if(action==='web-library'){window.location.href=document.body.getAttribute('data-demo')==='true'?'preview-web':'web';return;}
+    if(action==='return-forge'){window.location.href=document.body.getAttribute('data-demo')==='true'?'preview':'./';return;}
     if(action==='love'){loveOpen=true;love.style.display='flex';closeLove.focus();return;}
     busy=true;feedback('Requesting '+n.textContent.trim().replace(/\s+/g,' ')+' …',false);
     var xhr=new XMLHttpRequest();

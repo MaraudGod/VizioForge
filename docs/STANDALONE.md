@@ -9,7 +9,8 @@
 | Hosted Conjure app | Local SmartCast API opens the supplied URL inside the TV web runtime. Retail app-launch behavior is supported by VIZIO developer examples. | Original V555-G4 prototype observed working |
 | Durable local Core service | Same URL, pairing and design on a continuously available LAN host. | Implemented; offline-tested |
 | Wake restoration | Power, current app and current input can be read on some firmware; actual standby visibility varies. | Experimental; needs physical validation |
-| Inline data URL | A tiny literal HTML document might be accepted by Conjure without fetching a server. The launcher may reject the URL or the runtime may block it. | Unverified probe provided |
+| Reconnect restoration | When the API disappears during standby, a sustained outage followed by on/SmartCast/stock-Home can qualify for an opt-in launch. | Offline-tested; needs physical validation |
+| Inline data URL | A tiny literal HTML document might be accepted by Conjure without fetching a server. The launcher may reject the URL or the runtime may block it. | V555-G4: API accepted, screen black; no visible rendering |
 | Web offline caching | Service workers normally need HTTPS or a loopback origin, which the plain LAN HTTP host does not supply. Even caching would not establish a boot hook or local authenticated native-app control. | Separate future research |
 | Packaged web app | Developer-enabled VIZIO environments report ZIP sideload support; retail distribution is controlled by VIZIO. | No verified retail method |
 | Firmware-native Home replacement | No supported retail API establishing persistence has been found. | Not implemented |
@@ -37,6 +38,10 @@ python3 forge_core.py status
 ```
 
 Record the categorized output each time. Only explicit `standby` qualifies for the Core wake observer. If the API becomes unavailable, do not treat it as power-off confirmation. Test again in Quick Start mode only if the owner chooses, as it increases standby energy use. A successful response in standby does not by itself prove current app state is reliable after wake.
+
+## Initial V555-G4 observations
+
+On the first owner-reported retail test (model group 185, firmware 2.600.596.0-10), Core paired successfully. The inline probe returned an accepted launch, and the read-only status identified Conjure, but the owner saw a black screen. After standby, the API returned unavailable and a TCP connection to its normal port timed out. After normal power-on the API reported on, SmartCast input and stock Home. The exact power-mode setting was not independently recorded. This establishes a useful reconnect signal for this model, not proof of true standby detection, installation or boot-time restoration.
 
 ## Community hardware matrix
 

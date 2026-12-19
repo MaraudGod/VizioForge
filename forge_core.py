@@ -12,6 +12,8 @@ import stat
 import sys
 import tempfile
 import threading
+import time
+import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -23,6 +25,8 @@ from launcher import Bridge, Settings, StudioState, handler_factory, local_addre
 DEFAULT_PROFILE = Path.home() / ".config" / "vizioforge" / "core.local.json"
 STOCK_HOME = (4, "1")
 POLL_SECONDS = 5
+RECONNECT_MIN_SECONDS = 20
+RECONNECT_MIN_FAILURES = 3
 # Inert content only. No script, external resource, credential, or exploit.
 INLINE_PROBE = "data:text/html,%3Chtml%3E%3Cbody%3E%3Ch1%3EVizioForge%20Offline%20Probe%3C%2Fh1%3E%3Cp%3EPress%20Home%20to%20exit.%3C%2Fp%3E%3C%2Fbody%3E%3C%2Fhtml%3E"
 EXPECTED_FIELDS = {"schema", "tv", "api_port", "host", "port", "session", "token", "design"}
@@ -50,8 +54,8 @@ class Profile:
     def url(self):
         return self.origin + self.base
 
-    def client(self):
-        return TvClient(self.tv, self.api_port, self.token)
+    def client(self, *, timeout=10):
+        return TvClient(self.tv, self.api_port, self.token, timeout=timeout)
 
 
 def parse_profile(data: dict) -> Profile:
@@ -165,6 +169,104 @@ def watch_wake(bridge: Bridge, url: str, stopped: threading.Event):
         stopped.wait(POLL_SECONDS)
 
 
+class ReconnectPolicy:
+    """Opt-in, one-shot restore after a sustained API outage and stock Home.
+
+    A reconnect is NOT proof of a power cycle. A longer network outage followed
+    by stock Home can also qualify, which is why the mode is explicit opt-in.
+    """
+    def __init__(self):
+        self.seen_on = False
+        self.first_failure = None
+        self.failures = 0
+        self.armed = False
+        self.home_samples = 0
+
+    def reset(self, *, seen_on=False):
+        self.seen_on = seen_on
+        self.first_failure = None
+        self.failures = 0
+        self.armed = False
+        self.home_samples = 0
+
+    def observe(self, power, now, input_kind="unknown", app_kind="unknown"):
+        if power == "transport-unavailable":
+            if self.home_samples:
+                # Connection flapped while recovering: cancel this attempt.
+                self.reset()
+                return False
+            if not self.seen_on:
+                return False
+            if self.first_failure is None:
+                self.first_failure = now
+            self.failures += 1
+            if self.failures >= RECONNECT_MIN_FAILURES and now - self.first_failure >= RECONNECT_MIN_SECONDS:
+                self.armed = True
+            return False
+        if power != "on":
+            # Rejected authentication, unknown state, or real standby is not
+            # the reconnect signal. Standby-capable TVs can use --on-wake.
+            self.reset()
+            return False
+        if not self.armed:
+            self.reset(seen_on=True)
+            return False
+        if input_kind != "smartcast" or app_kind != "stock-home":
+            self.reset(seen_on=True)
+            return False
+        self.home_samples += 1
+        if self.home_samples < 2:
+            return False
+        self.reset(seen_on=True)
+        return True
+
+
+def transport_unavailable(exc):
+    """Only connection-level errors count; API/HTTP failures don't."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return False
+    if isinstance(exc, urllib.error.URLError):
+        return isinstance(exc.reason, (TimeoutError, ConnectionError, OSError))
+    return isinstance(exc, (TimeoutError, ConnectionError))
+
+
+def watch_reconnect(bridge: Bridge, probe_client: TvClient, url: str, stopped: threading.Event):
+    policy = ReconnectPolicy()
+    while not stopped.is_set():
+        try:
+            power = probe_client.power_state()
+        except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            was_armed = policy.armed
+            policy.observe("transport-unavailable" if transport_unavailable(exc) else "unknown", time.monotonic())
+            if policy.armed and not was_armed:
+                print("Sustained TV API outage detected; waiting for stock Home after reconnect.", flush=True)
+        else:
+            try:
+                was_seen = policy.seen_on
+                was_armed = policy.armed
+                inp = probe_client.current_input() if power == "on" and policy.armed else "unknown"
+                app = classify_app(probe_client.current_app()) if power == "on" and policy.armed else "unknown"
+                ready = policy.observe(power, time.monotonic(), inp, app)
+                if power == "on" and not was_seen:
+                    print("TV is reachable; monitoring for a sustained outage.", flush=True)
+                if ready:
+                    # Re-check under the live bridge lock; never wake the TV,
+                    # switch inputs, or retry a rejected launch automatically.
+                    with bridge.lock:
+                        if (not stopped.is_set() and probe_client.power_state() == "on"
+                                and probe_client.current_input() == "smartcast"
+                                and classify_app(probe_client.current_app()) == "stock-home"):
+                            bridge.client.launch(4, "17", url)
+                            print("Reconnect restoration requested; verify on the TV.", flush=True)
+                        else:
+                            print("Reconnect restoration skipped: stock Home no longer confirmed.", flush=True)
+                elif was_armed and not policy.armed:
+                    print("Reconnect restoration skipped: stock Home not confirmed.", flush=True)
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
+                policy.reset()
+        stopped.wait(POLL_SECONDS)
+
+
 def setup(path, args):
     private_directory(path.parent, create=True)
     if path.exists() or path.is_symlink():
@@ -183,7 +285,7 @@ def setup(path, args):
     print("Core paired. Private profile saved outside the repository. Run Core to start serving.")
 
 
-def serve(path, profile, on_wake):
+def serve(path, profile, on_wake, on_reconnect=False):
     if local_address(profile.tv) != profile.host:
         raise ValueError("Host address has changed; reserve the original LAN IP or reconfigure Core.")
     bridge = Bridge(profile.client())
@@ -202,9 +304,12 @@ def serve(path, profile, on_wake):
     previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGINT, signal.SIGTERM)}
     worker = threading.Thread(target=server.serve_forever, daemon=True)
     worker.start()
-    print("Forge Core serving. Wake restoration: " + ("experimental, enabled" if on_wake else "disabled") + ".", flush=True)
+    mode = "reconnect (experimental)" if on_reconnect else "confirmed standby (experimental)" if on_wake else "disabled"
+    print("Forge Core serving. Automatic restoration: " + mode + ".", flush=True)
     if on_wake:
         threading.Thread(target=watch_wake, args=(bridge, profile.url, stopped), daemon=True).start()
+    elif on_reconnect:
+        threading.Thread(target=watch_reconnect, args=(bridge, profile.client(timeout=3), profile.url, stopped), daemon=True).start()
     try:
         stopped.wait()
     finally:
@@ -227,13 +332,16 @@ def open_home(profile):
 
 
 def probe(profile):
-    client = profile.client()
+    client = profile.client(timeout=3)
     def read(fn):
         try:
             return fn()
         except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
             return "unavailable"
-    return {"power": read(client.power_state), "input": read(client.current_input),
+    power = read(client.power_state)
+    if power == "unavailable":
+        return {"power": power, "input": "unavailable", "app": "unavailable"}
+    return {"power": power, "input": read(client.current_input),
             "app": read(lambda: classify_app(client.current_app()))}
 
 
@@ -247,7 +355,9 @@ def main():
     init.add_argument("--port", type=int, default=8745)
     init.add_argument("--config", help="optional exported design JSON")
     run = sub.add_parser("run", help="serve continuously; no automatic launch by default")
-    run.add_argument("--on-wake", action="store_true", help="experimental, only after confirmed standby and stock Home")
+    restore = run.add_mutually_exclusive_group()
+    restore.add_argument("--on-wake", action="store_true", help="experimental, only after confirmed standby and stock Home")
+    restore.add_argument("--on-reconnect", action="store_true", help="experimental, prolonged API outage then stock Home; network loss may also trigger it")
     sub.add_parser("open", help="explicitly launch a running Core instance on the TV")
     sub.add_parser("link", help="print private host Studio URL; do not share")
     sub.add_parser("status", help="read-only, categorized TV state; no IDs or URL")
@@ -264,7 +374,7 @@ def main():
         else:
             profile = read_profile(args.profile)
             if args.command == "run":
-                serve(args.profile, profile, args.on_wake)
+                serve(args.profile, profile, args.on_wake, args.on_reconnect)
             elif args.command == "open":
                 open_home(profile)
             elif args.command == "link":

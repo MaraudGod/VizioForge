@@ -116,6 +116,73 @@ class CoreTests(unittest.TestCase):
             core.open_home(p)
             client.return_value.launch.assert_called_once_with(4,"17",p.url)
 
+
+    def arm_reconnect(self, p):
+        self.assertFalse(p.observe("on", 0))
+        for t in (5, 13, 21, 29):
+            self.assertFalse(p.observe("transport-unavailable", t))
+        self.assertTrue(p.armed)
+
+    def test_reconnect_requires_prior_on_and_long_outage(self):
+        p = core.ReconnectPolicy()
+        for t in (0, 10, 20, 30):
+            self.assertFalse(p.observe("transport-unavailable", t))
+        self.assertFalse(p.armed)
+        self.assertFalse(p.observe("on", 35, "smartcast", "stock-home"))
+        for t in (40, 45, 50):
+            self.assertFalse(p.observe("transport-unavailable", t))
+        self.assertFalse(p.armed)
+        self.assertFalse(p.observe("on", 55, "smartcast", "stock-home"))
+        self.assertFalse(p.observe("on", 60, "smartcast", "stock-home"))
+
+    def test_reconnect_one_shot_stock_home(self):
+        p = core.ReconnectPolicy()
+        self.arm_reconnect(p)
+        self.assertFalse(p.observe("on", 35, "smartcast", "stock-home"))
+        self.assertTrue(p.observe("on", 40, "smartcast", "stock-home"))
+        for t in (45, 50, 55):
+            self.assertFalse(p.observe("on", t, "smartcast", "stock-home"))
+
+    def test_reconnect_disarms_if_native_app_or_unknown(self):
+        for input_kind, app_kind in (("other","stock-home"), ("smartcast","other"),
+                                     ("smartcast","conjure"), ("unknown","stock-home"),
+                                     ("smartcast","unknown")):
+            p = core.ReconnectPolicy()
+            self.arm_reconnect(p)
+            self.assertFalse(p.observe("on", 35, input_kind, app_kind))
+            self.assertFalse(p.observe("on", 40, "smartcast", "stock-home"))
+            self.assertFalse(p.observe("on", 45, "smartcast", "stock-home"))
+
+    def test_reconnect_disarms_on_flapping_or_auth_failure(self):
+        p = core.ReconnectPolicy()
+        self.arm_reconnect(p)
+        self.assertFalse(p.observe("on", 35, "smartcast", "stock-home"))
+        self.assertFalse(p.observe("transport-unavailable", 40))
+        self.assertFalse(p.observe("on", 45, "smartcast", "stock-home"))
+        self.assertFalse(p.observe("on", 50, "smartcast", "stock-home"))
+        p = core.ReconnectPolicy()
+        self.arm_reconnect(p)
+        self.assertFalse(p.observe("unknown", 35))
+        self.assertFalse(p.observe("on", 40, "smartcast", "stock-home"))
+        self.assertFalse(p.observe("on", 45, "smartcast", "stock-home"))
+
+    def test_transport_error_classification(self):
+        from urllib.error import HTTPError, URLError
+        self.assertTrue(core.transport_unavailable(TimeoutError()))
+        self.assertTrue(core.transport_unavailable(URLError(ConnectionRefusedError())))
+        with HTTPError("http://example.invalid", 401, "Unauthorized", {}, None) as error:
+            self.assertFalse(core.transport_unavailable(error))
+        self.assertFalse(core.transport_unavailable(RuntimeError("TV rejected request")))
+
+    def test_status_short_circuits_unavailable_tv(self):
+        with patch.object(core.Profile, "client") as make_client:
+            client = make_client.return_value
+            client.power_state.side_effect = TimeoutError()
+            self.assertEqual(core.probe(self.sample()), {"power":"unavailable","input":"unavailable","app":"unavailable"})
+            client.current_input.assert_not_called()
+            client.current_app.assert_not_called()
+            make_client.assert_called_once_with(timeout=3)
+
     def test_inline_probe_is_inert(self):
         self.assertTrue(core.INLINE_PROBE.startswith("data:text/html,"))
         from urllib.parse import unquote

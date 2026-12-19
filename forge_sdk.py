@@ -37,12 +37,15 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 class TvClient:
     """Fixed-destination SmartCast client. Does not cache, log or transmit credentials elsewhere."""
 
-    def __init__(self, ip: str, port: int = 7345, token: str = ""):
+    def __init__(self, ip: str, port: int = 7345, token: str = "", *, timeout: float = 10):
         self.ip = local_tv_ip(ip)
         if port not in (7345, 9000):
             raise ValueError("Supported SmartCast API ports are 7345 and 9000.")
         self.port = port
         self.token = token
+        if not 1 <= timeout <= 30:
+            raise ValueError("API timeout must be between 1 and 30 seconds.")
+        self.timeout = timeout
         # Retail SmartCast commonly presents a non-matching local certificate.
         # Trust is limited to the owner-specified numeric LAN destination.
         context = ssl._create_unverified_context()
@@ -64,7 +67,7 @@ class TvClient:
             headers=headers,
             method="PUT" if payload is not None else "GET",
         )
-        with self.opener.open(req, timeout=10) as response:
+        with self.opener.open(req, timeout=self.timeout) as response:
             result = json.loads(response.read(1024 * 1024))
         status = result.get("STATUS", {}).get("RESULT")
         if status != "SUCCESS":

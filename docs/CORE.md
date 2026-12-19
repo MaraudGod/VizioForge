@@ -62,6 +62,20 @@ After manual launch works, try `python3 forge_core.py run --on-wake` instead of 
 
 The observer never sends a power-on request or switches an HDMI input. Firmware status can be stale and there is a small check/launch race, so automatic restoration cannot guarantee zero interruption; keep it disabled if that matters. A TV whose API goes offline in standby will not qualify for automatic restoration. Try Quick Start only if desired (higher standby energy use); the setting does not guarantee API availability. Use `status` on your own hardware to establish the actual behavior. See [standalone research](STANDALONE.md).
 
+## Experimental reconnect restoration (alternative opt-in)
+
+Some retail TVs stop accepting SmartCast API connections during standby. In this case confirmed-standby restoration cannot work. Try the separate reconnect mode instead:
+
+```sh
+python3 forge_core.py run --on-reconnect
+```
+
+Start the service with the TV **on**, wait for the reachable message, turn the TV off normally, and keep it off until the service logs a sustained API outage. Then turn the TV back on normally. Core requires at least three consecutive transport failures spanning at least 20 seconds after an observed on state, followed by two consecutive on/SmartCast/stock-Home samples. The final recheck prevents most unexpected switches. The mode disarms after one request or if stock Home cannot be confirmed. It does not control power or treat API/authentication rejection as an outage. Brief disconnects and ordinary Home button use do not trigger restoration.
+
+This is strictly opt-in: an extended Wi-Fi outage can look identical to standby, and a check/launch race is possible. It may switch the TV if it reconnects while stock Home is active, even without a power cycle. It deliberately does not restore after starting the service when a TV is already offline. Choose **one** of `--on-wake` or `--on-reconnect` (not both). Press Ctrl+C to stop a foreground service. To enable at boot, append the selected flag to the local systemd user unit as described above.
+
+On the initial V555-G4 beta hardware, the API was unreachable in standby, and after a normal power-on the API returned on/SmartCast/stock-Home. The new reconnect policy is offline-tested; automatic restoration on hardware has not yet been demonstrated.
+
 ## Privacy and failures
 
 No credentials or local URLs are printed in background service logs. The browser never receives the paired token. Core refuses overly permissive or symlinked profile files and will not re-pair automatically. The persistent path is a secret on a trusted network, not a replacement for TLS. Never expose Core or the TV API to the internet. If a host address changes, restore the reserved address or stop Core and create a new profile. A TV firmware update may invalidate authentication or change app IDs; verify independently.

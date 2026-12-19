@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1 — Reconnect detection
+
+- Optional `run --on-reconnect` uses sustained API transport loss and confirmed stock Home after reconnection; the default remains manual.
+- Shorter read-only status timeout and no unnecessary reads when the TV is unreachable.
+- First V555-G4 inline rendering and standby observations documented; reconnect launch still needs physical validation.
+- New offline regression tests for outage duration, one-shot behavior, rejection, flapping and native-app protection.
+
 ## 0.3.0 — Forge Core
 
 - Durable local pairing and stable session URL, with private atomic profile storage and persistent Studio designs.

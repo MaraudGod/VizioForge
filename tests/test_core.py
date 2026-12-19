@@ -263,6 +263,80 @@ class CoreTests(unittest.TestCase):
                 core.rebind(Path("unused"), p, "192.168.50.99")
             save.assert_not_called()
 
+    def resume_outage(self, p):
+        self.assertIsNone(p.observe("on", 0, "smartcast", "conjure", True))
+        self.assertIsNone(p.observe("unknown", 6))
+        for t in (12, 20, 28, 36):
+            self.assertIsNone(p.observe("transport-unavailable", t))
+        self.assertTrue(p.armed)
+
+    def test_resume_observed_hardware_transition_and_unknown_app(self):
+        p = core.ResumePolicy()
+        self.resume_outage(p)
+        self.assertIsNone(p.observe("on", 60, "smartcast", "unknown"))
+        self.assertIsNone(p.observe("on", 65, "smartcast", "unknown"))
+        self.assertEqual(p.observe("on", 70, "smartcast", "unknown"), "unknown")
+        for t in (75, 80, 85):
+            self.assertIsNone(p.observe("on", t, "smartcast", "unknown"))
+
+    def test_resume_requires_own_page_evidence(self):
+        p = core.ResumePolicy()
+        p.observe("on", 0, "smartcast", "conjure", False)
+        for t in (6, 14, 22, 30):
+            p.observe("transport-unavailable", t)
+        self.assertFalse(p.armed)
+        self.assertIsNone(p.observe("on", 40, "smartcast", "unknown"))
+        self.assertIsNone(p.observe("on", 45, "smartcast", "unknown"))
+        self.assertIsNone(p.observe("on", 50, "smartcast", "unknown"))
+
+    def test_resume_standby_preserves_stock_home_protection(self):
+        p = core.ResumePolicy()
+        p.observe("on", 0, "smartcast", "conjure", True)
+        p.observe("standby", 5)
+        self.assertTrue(p.armed)
+        p.observe("standby", 75)
+        self.assertIsNone(p.observe("on", 80, "smartcast", "stock-home"))
+        self.assertEqual(p.observe("on", 85, "smartcast", "stock-home"), "stock-home")
+
+    def test_resume_native_or_conjure_cancels(self):
+        for inp,app in (("other","unknown"), ("smartcast","other"), ("smartcast","conjure")):
+            p = core.ResumePolicy()
+            self.resume_outage(p)
+            self.assertIsNone(p.observe("on", 60, inp, app))
+            self.assertFalse(p.armed)
+            for t in (65, 70, 75):
+                self.assertIsNone(p.observe("on", t, "smartcast", "unknown"))
+
+    def test_resume_does_not_relaunch_returning_page(self):
+        p = core.ResumePolicy()
+        self.resume_outage(p)
+        self.assertIsNone(p.observe("on", 60, "smartcast", "unknown", True))
+        self.assertFalse(p.armed)
+        self.assertIsNone(p.observe("on", 65, "smartcast", "conjure", True))
+
+    def test_resume_window_expiration(self):
+        p = core.ResumePolicy()
+        self.resume_outage(p)
+        self.assertIsNone(p.observe("on", 60, "unknown", "unknown"))
+        self.assertIsNone(p.observe("on", 121, "smartcast", "unknown"))
+        self.assertFalse(p.armed)
+
+    def test_native_app_before_outage_disqualifies_session(self):
+        p = core.ResumePolicy()
+        p.observe("on", 0, "smartcast", "conjure", True)
+        p.observe("on", 5, "smartcast", "other")
+        for t in (10, 20, 30, 40):
+            p.observe("transport-unavailable", t)
+        self.assertFalse(p.armed)
+
+    def test_presence_timestamp_expires(self):
+        p = core.SessionPresence()
+        self.assertFalse(p.fresh(now=0))
+        with patch("forge_core.time.monotonic", return_value=10):
+            p.mark()
+        self.assertTrue(p.fresh(now=13))
+        self.assertFalse(p.fresh(now=25))
+
     def test_inline_probe_is_inert(self):
         self.assertTrue(core.INLINE_PROBE.startswith("data:text/html,"))
         from urllib.parse import unquote

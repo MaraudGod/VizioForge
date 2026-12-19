@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 — Forge Resume (experimental)
+
+- Separate opt-in session restoration based on TV-only, RAM-only page presence, confirmed previous Conjure session, standby/sustained outage, and bounded SmartCast startup observation.
+- Covers the observed unknown-power transition and on/SmartCast/unknown-app blank-screen case with explicit opt-in and final safety checks.
+- Manual Core launch and recovery confirmed by the V555-G4 owner; automatic restoration not yet confirmed.
+- Nine additional offline regression tests for session eligibility, presence access, one-shot recovery, expiration and cancellation.
+
 ## 0.3.3 — Wake startup settling
 
 - Allow a bounded 45-second window after confirmed standby for transient unknown app/input state or connection loss, without launching until two consecutive stock-Home samples.

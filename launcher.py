@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 
 from forge_sdk import TvClient, safe_report, local_tv_ip, INPUT_PATH, INPUTS, REMOTE_KEYS
 
-__version__ = "0.3.3"
+__version__ = "0.4.0"
 WEB = Path(__file__).resolve().parent / "web"
 THEMES = ("matrix", "amber", "ice", "violet", "ember", "mono")
 
@@ -145,7 +145,7 @@ class StudioState:
         }
 
 
-def render_page(settings: Settings, preview: bool) -> bytes:
+def render_page(settings: Settings, preview: bool, resume=False) -> bytes:
     title = settings.title.upper()
     words = title.split(maxsplit=1)
     heading, subheading = words[0], words[1] if len(words) > 1 else ""
@@ -166,6 +166,7 @@ def render_page(settings: Settings, preview: bool) -> bytes:
         "__THEME__": html.escape(settings.theme),
         "__MESSAGE__": html.escape(settings.message),
         "__DEMO__": "true" if preview else "false",
+        "__RESUME__": "true" if resume and not preview else "false",
     }
     # Single substitution pass, so text input cannot inject another replacement marker.
     page = (WEB / "index.html").read_text(encoding="utf-8")
@@ -237,7 +238,7 @@ def diagnose_client(client: TvClient, lock=None) -> dict:
     return report
 
 
-def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[str], origin: str, state=None):
+def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[str], origin: str, state=None, presence=None):
     studio = state if state is not None else StudioState(settings)
     expected_host = urlsplit(origin).netloc
     host_ip = urlsplit(origin).hostname
@@ -288,7 +289,7 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
                 self.send_data(404, b"Not found", "text/plain")
                 return
             if path == base:
-                self.send_data(200, render_page(studio.get(), bridge.client is None), "text/html; charset=utf-8")
+                self.send_data(200, render_page(studio.get(), bridge.client is None, presence is not None), "text/html; charset=utf-8")
             elif path in public_assets:
                 self.send_data(200, *public_assets[path])
             elif self.studio_authorized() and path == base + "preview":
@@ -304,7 +305,9 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
             path = urlsplit(self.path).path
             allowed_host_paths = {base + "preview-action", base + "studio/config", base + "studio/action",
                                   base + "studio/diagnostics", base + "studio/relaunch"}
-            if not self.authorized() or (path != base + "action" and
+            presence_route = (path == base + "presence" and presence is not None and bridge.client is not None
+                              and self.client_address[0] == bridge.client.ip)
+            if not self.authorized() or (path != base + "action" and not presence_route and
                     not (self.studio_authorized() and path in allowed_host_paths)):
                 self.reply(404, False, "Not found.")
                 return
@@ -322,7 +325,12 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
                 data = json.loads(self.rfile.read(size))
                 if not isinstance(data, dict):
                     raise ValueError("Expected object.")
-                if path == base + "studio/config":
+                if presence_route:
+                    if data:
+                        raise ValueError("Invalid presence message.")
+                    presence()
+                    self.reply(200, True, "OK")
+                elif path == base + "studio/config":
                     updated = studio.update(data)
                     self.json_response(200, {"ok": True, "message": "Design saved to the private Core profile." if studio._save is not None else "Design applied to this session.", "settings": asdict(updated)})
                 elif path == base + "studio/diagnostics":

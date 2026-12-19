@@ -74,9 +74,23 @@ python3 forge_core.py run --on-reconnect
 
 Start the service with the TV **on**, wait for the reachable message, turn the TV off normally, and keep it off until the service logs a sustained API outage. Then turn the TV back on normally. Core requires at least three consecutive transport failures spanning at least 20 seconds after an observed on state, followed by two consecutive on/SmartCast/stock-Home samples. The final recheck prevents most unexpected switches. The mode disarms after one request or if stock Home cannot be confirmed. It does not control power or treat API/authentication rejection as an outage. Brief disconnects and ordinary Home button use do not trigger restoration.
 
-This is strictly opt-in: an extended Wi-Fi outage can look identical to standby, and a check/launch race is possible. It may switch the TV if it reconnects while stock Home is active, even without a power cycle. It deliberately does not restore after starting the service when a TV is already offline. Choose **one** of `--on-wake` or `--on-reconnect` (not both). Press Ctrl+C to stop a foreground service. To enable at boot, append the selected flag to the local systemd user unit as described above.
+This is strictly opt-in: an extended Wi-Fi outage can look identical to standby, and a check/launch race is possible. It may switch the TV if it reconnects while stock Home is active, even without a power cycle. It deliberately does not restore after starting the service when a TV is already offline. Choose only one automatic restoration mode. Press Ctrl+C to stop a foreground service. To enable at boot, append the selected flag to the local systemd user unit as described above.
 
 On the initial V555-G4 beta hardware, the API was initially unreachable in standby, and after a normal power-on the API returned on/SmartCast/stock-Home. A later test with the VPN disconnected returned explicit standby while TCP remained reachable. The new reconnect policy is offline-tested; automatic restoration on hardware has not yet been demonstrated.
+
+## Forge Resume (experimental, explicit opt-in)
+
+A V555-G4 test showed that the power API can report unknown just before becoming unreachable, then show on/SmartCast/unknown with a blank screen when powered back on. A manual Core `open` recovered the custom launcher. Forge Resume is designed to recover this specific interrupted-session case, and is **not yet validated for automatic restoration on hardware**.
+
+```sh
+python3 forge_core.py run --resume-session
+```
+
+Explicitly launch the current Core page using `open` in another terminal. Wait for `Forge Resume: own launcher session observed; monitoring` before turning off the TV. Only this mode enables a tiny same-origin heartbeat from the TV page every four seconds while the document is visible. Core stores only the latest timestamp in RAM, not an activity history, and the endpoint accepts only the paired TV source address, the private session route and an empty JSON object. Studio previews cannot send presence.
+
+The observer requires a recent heartbeat together with on/SmartCast/Conjure before it can qualify an interruption. It accepts confirmed standby or at least three consecutive transport failures spanning at least 20 seconds. A transitional unknown power response before the outage is allowed for a limited period, but unknown power alone does not arm restoration. After power returns it requires SmartCast input and two stock-Home or three unknown-app samples, then checks the same conditions again and verifies the page is not responding before sending one fixed launcher request. The startup window is bounded to 60 seconds after on is first observed. If the own page is already responding, a known native app/other input or an unidentified Conjure app is active, the route changes, or the state check fails, it skips relaunch. It cannot send a power-on command.
+
+**Unknown app is ambiguous.** There is no definitive signal that the TV is displaying a blank screen; an active app may be misreported, and a long network outage may be indistinguishable from a power cycle. Enable only if you are comfortable with one possible unexpected switch after an interruption to your own Forge session. It is not enabled by default, and cannot guarantee no interference. Use the stricter `--on-wake` or `--on-reconnect` modes if you do not want unknown-app restoration. Stop Core or use default `run` to disable it. Only one automatic mode may be selected.
 
 ## VPNs and changing LAN addresses
 

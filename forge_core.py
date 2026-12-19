@@ -30,6 +30,9 @@ POLL_SECONDS = 5
 WAKE_SETTLE_SECONDS = 45
 RECONNECT_MIN_SECONDS = 20
 RECONNECT_MIN_FAILURES = 3
+PRESENCE_MAX_AGE = 14
+RESUME_TRANSITION_SECONDS = 30
+RESUME_STARTUP_SECONDS = 60
 # Inert content only. No script, external resource, credential, or exploit.
 INLINE_PROBE = "data:text/html,%3Chtml%3E%3Cbody%3E%3Ch1%3EVizioForge%20Offline%20Probe%3C%2Fh1%3E%3Cp%3EPress%20Home%20to%20exit.%3C%2Fp%3E%3C%2Fbody%3E%3C%2Fhtml%3E"
 EXPECTED_FIELDS = {"schema", "tv", "api_port", "host", "port", "session", "token", "design"}
@@ -264,8 +267,12 @@ def transport_unavailable(exc):
     if isinstance(exc, urllib.error.HTTPError):
         return False
     if isinstance(exc, urllib.error.URLError):
-        return isinstance(exc.reason, (TimeoutError, ConnectionError, OSError))
-    return isinstance(exc, (TimeoutError, ConnectionError))
+        exc = exc.reason
+    return isinstance(exc, (TimeoutError, ConnectionError)) or (
+        isinstance(exc, OSError) and exc.errno in (
+            errno.EHOSTUNREACH, errno.ENETUNREACH, errno.ENETDOWN,
+            errno.ECONNREFUSED, errno.ECONNRESET, errno.ETIMEDOUT, errno.EPIPE
+        ))
 
 
 def watch_reconnect(bridge: Bridge, probe_client: TvClient, url: str, stopped: threading.Event):
@@ -314,6 +321,170 @@ def watch_reconnect(bridge: Bridge, probe_client: TvClient, url: str, stopped: t
         stopped.wait(POLL_SECONDS)
 
 
+class SessionPresence:
+    """Single RAM-only timestamp, only updated by the TV's private page."""
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._last = None
+
+    def mark(self):
+        with self._lock:
+            self._last = time.monotonic()
+
+    def fresh(self, now=None):
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            return self._last is not None and 0 <= now - self._last <= PRESENCE_MAX_AGE
+
+
+class ResumePolicy:
+    """One-shot recovery of an observed local launcher session.
+
+    Unknown foreground state is ambiguous, so this is separate opt-in policy
+    and only follows recent own-page evidence plus a real standby or long outage.
+    """
+    def __init__(self):
+        self.reset()
+
+    def reset(self, state="waiting for this launcher session"):
+        self.last_active = None
+        self.loss_start = None
+        self.loss_count = 0
+        self.armed = False
+        self.deadline = None
+        self.candidate = None
+        self.samples = 0
+        self.state = state
+
+    def observe(self, power, now, inp="unknown", app="unknown", fresh=False):
+        # A healthy own page plus a confirmed on/conjure sample establishes ownership.
+        if power == "on" and inp == "smartcast" and app == "conjure" and fresh:
+            self.reset("own launcher session observed; monitoring")
+            self.last_active = now
+            return None
+        if power == "on" and (inp == "other" or app == "other"):
+            self.reset("resume canceled: native app or input")
+            return None
+        if self.armed:
+            if power == "standby":
+                self.deadline = None
+                self.samples = 0
+                self.candidate = None
+                self.state = "standby confirmed; waiting for power on"
+                return None
+            if power in ("transport-unavailable", "unknown"):
+                if self.deadline is not None and now > self.deadline:
+                    self.reset("resume window expired")
+                else:
+                    self.samples = 0
+                    self.candidate = None
+                    self.state = "waiting for TV during resume"
+                return None
+            if power != "on":
+                self.reset("resume canceled: invalid state")
+                return None
+            if self.deadline is None:
+                self.deadline = now + RESUME_STARTUP_SECONDS
+            if now > self.deadline:
+                self.reset("resume window expired")
+                return None
+            if fresh:
+                self.reset("page still responding; no relaunch")
+                return None
+            if app == "conjure":
+                self.reset("resume canceled: another or unidentified Conjure session")
+                return None
+            if inp != "smartcast" or app not in ("stock-home", "unknown"):
+                self.samples = 0
+                self.candidate = None
+                self.state = "waiting for SmartCast startup state"
+                return None
+            if app != self.candidate:
+                self.candidate, self.samples = app, 0
+            self.samples += 1
+            minimum = 3 if app == "unknown" else 2
+            self.state = f"resume candidate: {app} ({self.samples}/{minimum})"
+            if self.samples < minimum:
+                return None
+            self.reset("resume candidate confirmed")
+            return app
+        # A successful but ambiguous power response may precede network loss.
+        # Only keep evidence from a recent known active session, never arm on its own.
+        if self.last_active is None:
+            return None
+        if power == "standby" and now - self.last_active <= RESUME_TRANSITION_SECONDS:
+            self.armed = True
+            self.state = "standby confirmed; waiting for power on"
+            return None
+        if power == "transport-unavailable":
+            if self.loss_start is None:
+                if now - self.last_active > RESUME_TRANSITION_SECONDS:
+                    self.reset("resume canceled: session evidence expired")
+                    return None
+                self.loss_start = now
+            self.loss_count += 1
+            self.state = "API unavailable after own session; measuring outage"
+            if self.loss_count >= RECONNECT_MIN_FAILURES and now - self.loss_start >= RECONNECT_MIN_SECONDS:
+                self.armed = True
+                self.state = "session outage confirmed; waiting for power on"
+            return None
+        if power == "unknown":
+            self.loss_start = None
+            self.loss_count = 0
+            if now - self.last_active > RESUME_TRANSITION_SECONDS:
+                self.reset("resume canceled: session evidence expired")
+            else:
+                self.state = "observed transitional power state"
+            return None
+        if power == "on" and inp in ("smartcast", "unknown") and app == "unknown" and now - self.last_active <= RESUME_TRANSITION_SECONDS:
+            self.loss_start = None
+            self.loss_count = 0
+            self.state = "observed transitional app state"
+            return None
+        if power == "on":
+            self.reset("resume idle: own launcher not confirmed")
+            return None
+        self.reset("resume canceled: unrecognized state")
+        return None
+
+
+def watch_resume(bridge: Bridge, client: TvClient, presence: SessionPresence, url: str, stopped: threading.Event):
+    policy = ResumePolicy()
+    last_state = None
+    while not stopped.is_set():
+        try:
+            power = client.power_state()
+        except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            if isinstance(exc, RouteChanged):
+                policy.reset("resume paused: LAN route changed")
+            elif transport_unavailable(exc):
+                policy.observe("transport-unavailable", time.monotonic())
+            else:
+                policy.reset("resume canceled: power state rejected")
+        else:
+            try:
+                inp = client.current_input() if power == "on" else "unknown"
+                app = classify_app(client.current_app()) if power == "on" else "unknown"
+                now = time.monotonic()
+                ready = policy.observe(power, now, inp, app, presence.fresh(now))
+                if ready is not None:
+                    with bridge.lock:
+                        if (not stopped.is_set() and client.power_state() == "on"
+                                and client.current_input() == "smartcast"
+                                and classify_app(client.current_app()) == ready
+                                and not presence.fresh()):
+                            bridge.client.launch(4, "17", url)
+                            policy.state = "Resume launch requested; verify on the TV."
+                        else:
+                            policy.state = "resume canceled: final check changed"
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
+                policy.reset("resume canceled: state read or launch failed")
+        if policy.state != last_state:
+            print("Forge Resume: " + policy.state, flush=True)
+            last_state = policy.state
+        stopped.wait(POLL_SECONDS)
+
+
 def setup(path, args):
     private_directory(path.parent, create=True)
     if path.exists() or path.is_symlink():
@@ -333,7 +504,7 @@ def setup(path, args):
     print("Core paired. Private profile saved outside the repository. Run Core to start serving.")
 
 
-def serve(path, profile, on_wake, on_reconnect=False):
+def serve(path, profile, on_wake, on_reconnect=False, resume_session=False):
     require_source(profile.tv, profile.api_port, profile.host)
     bridge = Bridge(profile.client())
     def persist(design):
@@ -341,22 +512,26 @@ def serve(path, profile, on_wake, on_reconnect=False):
                           profile.session, profile.token, design)
         save_profile(path, updated)
     state = StudioState(profile.design, save=persist)
+    presence = SessionPresence() if resume_session else None
     server = ThreadingHTTPServer((profile.host, profile.port), BaseHTTPRequestHandler)
     server.daemon_threads = True
     server.RequestHandlerClass = handler_factory(bridge, profile.design, profile.base,
-                                                {profile.host, profile.tv}, profile.origin, state)
+                                                {profile.host, profile.tv}, profile.origin, state, presence.mark if presence else None)
     stopped = threading.Event()
     def stop(*_):
         stopped.set()
     previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGINT, signal.SIGTERM)}
     worker = threading.Thread(target=server.serve_forever, daemon=True)
     worker.start()
-    mode = "reconnect (experimental)" if on_reconnect else "confirmed standby (experimental)" if on_wake else "disabled"
+    mode = "session resume (experimental)" if resume_session else "reconnect (experimental)" if on_reconnect else "confirmed standby (experimental)" if on_wake else "disabled"
     print("Forge Core serving. Automatic restoration: " + mode + ".", flush=True)
     if on_wake:
         threading.Thread(target=watch_wake, args=(bridge, profile.client(timeout=3), profile.url, stopped), daemon=True).start()
     elif on_reconnect:
         threading.Thread(target=watch_reconnect, args=(bridge, profile.client(timeout=3), profile.url, stopped), daemon=True).start()
+    elif resume_session:
+        print("Forge Resume: allows recovery from an unknown app after a known own-page session; explicit opt-in.", flush=True)
+        threading.Thread(target=watch_resume, args=(bridge, profile.client(timeout=3), presence, profile.url, stopped), daemon=True).start()
     try:
         stopped.wait()
     finally:
@@ -458,6 +633,7 @@ def main():
     restore = run.add_mutually_exclusive_group()
     restore.add_argument("--on-wake", action="store_true", help="experimental, only after confirmed standby and stock Home")
     restore.add_argument("--on-reconnect", action="store_true", help="experimental, prolonged API outage then stock Home; network loss may also trigger it")
+    restore.add_argument("--resume-session", action="store_true", help="experimental, resume a recently observed Forge page after standby/outage, including unknown-app startup")
     sub.add_parser("open", help="explicitly launch a running Core instance on the TV")
     sub.add_parser("link", help="print private host Studio URL; do not share")
     sub.add_parser("status", help="read-only, categorized TV state; no IDs or URL")
@@ -478,7 +654,7 @@ def main():
         else:
             profile = read_profile(args.profile)
             if args.command == "run":
-                serve(args.profile, profile, args.on_wake, args.on_reconnect)
+                serve(args.profile, profile, args.on_wake, args.on_reconnect, args.resume_session)
             elif args.command == "open":
                 open_home(profile)
             elif args.command == "link":

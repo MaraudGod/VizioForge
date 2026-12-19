@@ -28,6 +28,21 @@ class StudioTests(unittest.TestCase):
         else:h.do_POST()
         return h.send_data.call_args.args
 
+    def test_presence_only_for_explicit_resume_and_real_tv(self):
+        self.client.ip = "192.168.50.20"
+        self.assertEqual(self.handle("/test/presence", {}, client=self.client.ip)[0],404)
+        seen = Mock()
+        self.factory = l.handler_factory(self.bridge,l.Settings(),"/test/",{"192.168.50.10","192.168.50.20"},"http://192.168.50.10:8080",presence=seen)
+        self.assertIn(b'data-resume="true"',self.handle("/test/",client=self.client.ip)[1])
+        self.assertIn(b'data-resume="false"',self.handle("/test/preview")[1])
+        self.assertEqual(self.handle("/test/presence", {})[0],404)
+        self.assertEqual(self.handle("/test/presence", {}, client=self.client.ip, origin="http://external.invalid")[0],403)
+        self.assertEqual(self.handle("/test/presence", {"value":1}, client=self.client.ip)[0],400)
+        seen.assert_not_called()
+        self.assertEqual(self.handle("/test/presence", {}, client=self.client.ip)[0],200)
+        seen.assert_called_once_with()
+        self.client.launch.assert_not_called()
+
     def test_studio_is_host_only(self):
         for path in ("studio","studio/state","studio.css","studio.js","preview"):
             self.assertEqual(self.handle("/test/"+path)[0],200)

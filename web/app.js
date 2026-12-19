@@ -70,6 +70,21 @@
     document.getElementById('date').textContent=d.toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})+' / '+(d.getHours()<12?'AM':'PM');
   }
   clock();setInterval(clock,1000);
+  // Optional, purely LAN-local liveness signal for the explicitly enabled resume mode.
+  if(document.body.getAttribute('data-resume')==='true'&&document.body.getAttribute('data-demo')!=='true'){
+    function presence(){
+      if(document.hidden===true||document.visibilityState==='hidden')return;
+      try {
+        var beat=new XMLHttpRequest();
+        beat.open('POST','presence',true);
+        beat.setRequestHeader('Content-Type','application/json');
+        beat.timeout=2000;
+        beat.send('{}');
+      } catch(e) {}
+    }
+    presence();setInterval(presence,4000);
+    document.addEventListener('visibilitychange',presence);
+  }
 
   // Original data-rain effect, deliberately capped to keep older TV hardware responsive.
   var palettes={

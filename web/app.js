@@ -32,6 +32,7 @@
     if(busy)return;
     var n=nodes[i],action=n.getAttribute('data-action');
     if(action==='web-library'){window.location.href=document.body.getAttribute('data-demo')==='true'?'preview-web':'web';return;}
+    if(action==='network-test'){window.location.href=demo?'preview-network':'network';return;}
     if(action==='return-forge'){back();return;}
     busy=true;feedback('Requesting '+n.textContent.trim().replace(/\s+/g,' ')+' …',false);
     var xhr=new XMLHttpRequest();

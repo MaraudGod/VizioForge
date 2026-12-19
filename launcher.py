@@ -20,11 +20,14 @@ import urllib.error
 from dataclasses import dataclass, asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
+
+from forge_artwork import ArtworkStore
+from forge_network import NetworkMeter, UPLOAD
 
 from forge_sdk import TvClient, safe_report, local_tv_ip, INPUT_PATH, INPUTS, REMOTE_KEYS
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 WEB = Path(__file__).resolve().parent / "web"
 THEMES = ("matrix", "amber", "ice", "violet", "ember", "mono")
 
@@ -105,7 +108,7 @@ def photo_bytes(value: str) -> bytes:
                 break
             height = int.from_bytes(raw[pos+3:pos+5], "big")
             width = int.from_bytes(raw[pos+5:pos+7], "big")
-            if 1 <= width <= 1280 and 1 <= height <= 720:
+            if 1 <= width <= 1920 and 1 <= height <= 1920:
                 return raw
             break
         pos += size
@@ -171,12 +174,15 @@ class Settings:
     photo: str = ""
     motion: bool = True
     return_on_home: bool = False
+    photo_x: int = 50
+    photo_y: int = 50
+    photo_zoom: int = 100
 
 
 def validate_settings(data: dict) -> Settings:
     if not isinstance(data, dict):
         raise ValueError("Config must be a JSON object.")
-    unknown = set(data) - {"title", "message", "theme", "apps", "websites", "photo", "motion", "return_on_home"}
+    unknown = set(data) - {"title", "message", "theme", "apps", "websites", "photo", "motion", "return_on_home", "photo_x", "photo_y", "photo_zoom"}
     if unknown:
         raise ValueError("Unexpected config keys.")
     title = data.get("title", "YOUR TV")
@@ -203,7 +209,10 @@ def validate_settings(data: dict) -> Settings:
     motion, return_on_home = data.get("motion", True), data.get("return_on_home", False)
     if type(motion) is not bool or type(return_on_home) is not bool:
         raise ValueError("Invalid motion or return preference.")
-    return Settings(title.strip(), theme, tuple(apps), validate_websites(data.get("websites", [])), photo, motion, return_on_home)
+    x,y,zoom = data.get("photo_x",50),data.get("photo_y",50),data.get("photo_zoom",100)
+    if any(type(v) is not int for v in (x,y,zoom)) or not (0<=x<=100 and 0<=y<=100 and 100<=zoom<=250):
+        raise ValueError("Invalid photo framing.")
+    return Settings(title.strip(), theme, tuple(apps), validate_websites(data.get("websites", [])), photo, motion, return_on_home, x,y,zoom)
 
 
 def read_settings(args) -> Settings:
@@ -251,7 +260,7 @@ class StudioState:
         }
 
 
-def render_page(settings: Settings, preview: bool, resume=False, web_library=False) -> bytes:
+def render_page(settings: Settings, preview: bool, resume=False, web_library=False, artwork=()) -> bytes:
     title = settings.title.upper()
     words = title.split(maxsplit=1)
     heading, subheading = words[0], words[1] if len(words) > 1 else ""
@@ -262,15 +271,18 @@ def render_page(settings: Settings, preview: bool, resume=False, web_library=Fal
     for slug in settings.apps:
         a = app_index[slug]
         accent = "var(--bright)" if slug == "web-library" else a.accent
-        tiles.append(f'<button class="tile" data-action="{html.escape(a.slug)}" style="--accent:{accent}" aria-label="{html.escape(a.label)}"><span class="mark" aria-hidden="true">{html.escape(a.mark)}</span><span class="name">{html.escape(a.label)}</span></button>')
+        mark = (f'<img class="app-icon" src="artwork/{slug}" alt="">' if slug in artwork else
+                '<span class="globe" aria-hidden="true"></span>' if slug=="web-library" else html.escape(a.label))
+        art_kind = "image" if slug in artwork else "globe" if slug == "web-library" else "fallback"
+        tiles.append(f'<button class="tile" data-art="{art_kind}" data-action="{html.escape(a.slug)}" style="--accent:{accent}" aria-label="{html.escape(a.label)}"><span class="mark" aria-hidden="true">{mark}</span><span class="name">{html.escape(a.label)}</span></button>')
     if web_library:
         heading, subheading, title_size = "FORGE", "WEB", 7.45
-        tiles = [f'<button class="tile" data-action="web:{html.escape(site.id)}" style="--accent:var(--bright)" aria-label="{html.escape(site.label)}"><span class="mark" aria-hidden="true">WWW</span><span class="name">{html.escape(site.label)}</span></button>' for site in settings.websites]
+        tiles = [f'<button class="tile" data-action="web:{html.escape(site.id)}" style="--accent:var(--bright)" aria-label="{html.escape(site.label)}"><span class="mark" aria-hidden="true"><span class="globe"></span></span><span class="name">{html.escape(site.label)}</span></button>' for site in settings.websites]
         if not tiles:
             tiles = ['<p class="web-empty">No bookmarks yet. Add websites in Forge Studio.</p>']
         quick = '<button class="quick" data-action="return-forge"><span class="qicon">←</span><span>Forge Home</span></button><button class="quick" data-action="vizio"><span class="qicon">V</span><span>VIZIO Home</span></button>'
     else:
-        quick = '<button class="quick" data-action="hdmi1"><span class="qicon">01</span><span>HDMI 1</span></button><button class="quick" data-action="hdmi2"><span class="qicon">02</span><span>HDMI 2</span></button><button class="quick" data-action="hdmi3"><span class="qicon">03</span><span>HDMI 3</span></button>'
+        quick = '<button class="quick" data-action="hdmi1"><span class="qicon">01</span><span>HDMI 1</span></button><button class="quick" data-action="hdmi2"><span class="qicon">02</span><span>HDMI 2</span></button><button class="quick" data-action="hdmi3"><span class="qicon">03</span><span>HDMI 3</span></button><button class="quick" data-action="network-test"><span class="qicon">↕</span><span>Network</span></button>'
     replacements = {
         "__TILES__": "\n".join(tiles),
         "__QUICK__": quick,
@@ -283,7 +295,7 @@ def render_page(settings: Settings, preview: bool, resume=False, web_library=Fal
         "__SUBHEADING__": html.escape(subheading + "." if subheading else ""),
         "__TITLE_SIZE__": f"{title_size:.2f}",
         "__THEME__": html.escape(settings.theme),
-        "__PHOTO__": ('<img id="wallpaper" src="background.jpg?v=' + hashlib.sha256(settings.photo.encode()).hexdigest()[:12] + '" alt="">' if settings.photo else ""),
+        "__PHOTO__": ('<img id="wallpaper" src="background.jpg?v=' + hashlib.sha256(settings.photo.encode()).hexdigest()[:12] + f'" alt="" style="object-position:{settings.photo_x}% {settings.photo_y}%;transform-origin:{settings.photo_x}% {settings.photo_y}%;transform:scale({settings.photo_zoom/100:.2f})">' if settings.photo else ""),
         "__MOTION__": "true" if settings.motion and not settings.photo else "false",
         "__WIDE__": "true" if not web_library and len(settings.apps) > 12 else "false",
         "__KEYS__": "← ↑ ↓ → NAVIGATE · OK SELECT · BACK FORGE" if web_library else "← ↑ ↓ → NAVIGATE · OK SELECT · HOME VIZIO",
@@ -369,12 +381,15 @@ def diagnose_client(client: TvClient, lock=None) -> dict:
     return report
 
 
-def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[str], origin: str, state=None, presence=None, departure=None, arrival=None, external=None, cancel_return=None):
+def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[str], origin: str, state=None, presence=None, departure=None, arrival=None, external=None, cancel_return=None, artwork=None):
     studio = state if state is not None else StudioState(settings)
+    art = artwork if artwork is not None else ArtworkStore()
+    meter = NetworkMeter()
     expected_host = urlsplit(origin).netloc
     host_ip = urlsplit(origin).hostname
     public_assets = {
         base + "style.css": ((WEB / "style.css").read_bytes(), "text/css; charset=utf-8"),
+        base + "network.js": ((WEB / "network.js").read_bytes(), "text/javascript; charset=utf-8"),
         base + "app.js": ((WEB / "app.js").read_bytes(), "text/javascript; charset=utf-8"),
     }
     studio_assets = {
@@ -414,36 +429,62 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
         def studio_authorized(self):
             return self.authorized() and self.client_address[0] == host_ip
 
+        def tv_authorized(self):
+            return self.authorized() and bridge.client is not None and self.client_address[0] == bridge.client.ip
+
         def do_GET(self):
-            path = urlsplit(self.path).path
+            parsed = urlsplit(self.path)
+            path = parsed.path
             if not self.authorized():
                 self.send_data(404, b"Not found", "text/plain")
                 return
             if path in (base, base + "web"):
                 if arrival is not None and bridge.client is not None and self.client_address[0] == bridge.client.ip:
                     arrival()
-                self.send_data(200, render_page(studio.get(), bridge.client is None, presence is not None, path.endswith("/web")), "text/html; charset=utf-8")
+                self.send_data(200, render_page(studio.get(), bridge.client is None, presence is not None, path.endswith("/web"),art.keys()), "text/html; charset=utf-8")
+            elif path in (base+"network",base+"preview-network"):
+                if path.endswith("preview-network") and not self.studio_authorized():
+                    self.send_data(404,b"Not found","text/plain");return
+                preview = path.endswith("preview-network") or not self.tv_authorized()
+                if not preview and arrival is not None:arrival()
+                body=(WEB/"network.html").read_text().replace("__DEMO__","true" if preview else "false").replace("__RESUME__","true" if not preview and presence else "false").replace("__THEME__",studio.get().theme)
+                self.send_data(200,body.encode(),"text/html; charset=utf-8")
+            elif path in (base+"net/ping",base+"net/download"):
+                if not self.tv_authorized():
+                    self.send_data(404,b"Not found","text/plain");return
+                try:
+                    ticket=parse_qs(parsed.query).get("ticket",[""])[0]
+                    kind=path.rsplit("/",1)[-1]
+                    self.send_data(200,meter.take(ticket,kind),"application/octet-stream")
+                except ValueError:self.send_data(400,b"Invalid test","text/plain")
+            elif path.startswith(base+"artwork/"):
+                image=art.get(path[len(base+"artwork/"):])
+                if image:self.send_data(200,*image)
+                else:self.send_data(404,b"Not found","text/plain")
             elif path == base + "background.jpg":
                 image = photo_bytes(studio.get().photo)
                 self.send_data(200 if image else 404, image or b"Not found", "image/jpeg" if image else "text/plain")
             elif path in public_assets:
                 self.send_data(200, *public_assets[path])
             elif self.studio_authorized() and path in (base + "preview", base + "preview-web"):
-                self.send_data(200, render_page(studio.get(), True, web_library=path.endswith("preview-web")), "text/html; charset=utf-8")
+                self.send_data(200, render_page(studio.get(), True, web_library=path.endswith("preview-web"),artwork=art.keys()), "text/html; charset=utf-8")
             elif self.studio_authorized() and path == base + "studio/state":
-                self.json_response(200, studio.payload(bridge.client is None))
+                self.json_response(200, {**studio.payload(bridge.client is None),"artwork":art.keys()})
+            elif self.studio_authorized() and path == base+"studio/network":
+                self.json_response(200,{"ok":True,"result":meter.latest()})
             elif self.studio_authorized() and path in studio_assets:
                 self.send_data(200, *studio_assets[path])
             else:
                 self.send_data(404, b"Not found", "text/plain")
 
         def do_POST(self):
-            path = urlsplit(self.path).path
+            parsed=urlsplit(self.path);path=parsed.path
             allowed_host_paths = {base + "preview-action", base + "studio/config", base + "studio/action",
-                                  base + "studio/diagnostics", base + "studio/relaunch"}
+                                  base + "studio/diagnostics", base + "studio/relaunch",base+"studio/artwork",base+"studio/artwork-refresh",base+"studio/network-open"}
             presence_route = (path == base + "presence" and presence is not None and bridge.client is not None
                               and self.client_address[0] == bridge.client.ip)
-            if not self.authorized() or (path != base + "action" and not presence_route and
+            net_route=path in (base+"net/start",base+"net/upload",base+"net/finish") and self.tv_authorized()
+            if not self.authorized() or (path != base + "action" and not presence_route and not net_route and
                     not (self.studio_authorized() and path in allowed_host_paths)):
                 self.reply(404, False, "Not found.")
                 return
@@ -452,16 +493,41 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
                 self.reply(403, False, "Origin not allowed.")
                 return
             try:
+                if path==base+"net/upload" and net_route:
+                    if self.headers.get_content_type()!="application/octet-stream" or int(self.headers.get("Content-Length","0"))!=UPLOAD:
+                        raise ValueError("Invalid upload size.")
+                    ticket=parse_qs(parsed.query).get("ticket",[""])[0]
+                    meter.take(ticket,"upload")
+                    if len(self.rfile.read(UPLOAD))!=UPLOAD:raise ValueError("Incomplete upload.")
+                    self.reply(200,True,"OK");return
                 if self.headers.get_content_type() != "application/json":
                     raise ValueError("Expected JSON.")
                 size = int(self.headers.get("Content-Length", "0"))
-                limit = MAX_DESIGN_BYTES if path == base + "studio/config" else 256
+                limit = MAX_DESIGN_BYTES if path in (base+"studio/config",base+"studio/artwork") else 1024 if net_route else 256
                 if not 1 <= size <= limit:
                     raise ValueError("Invalid request size.")
                 data = json.loads(self.rfile.read(size))
                 if not isinstance(data, dict):
                     raise ValueError("Expected object.")
-                if presence_route:
+                if net_route and path==base+"net/start":
+                    if data:raise ValueError("Expected empty data.")
+                    self.json_response(200,{"ok":True,"ticket":meter.start()})
+                elif net_route and path==base+"net/finish":
+                    if set(data)!={"ticket","results"} or not isinstance(data["results"],dict):raise ValueError("Invalid results.")
+                    self.json_response(200,{"ok":True,"result":meter.finish(data["ticket"],data["results"])})
+                elif path==base+"studio/artwork":
+                    if set(data)!={"slug","image"} or not isinstance(data["image"],str):raise ValueError("Invalid artwork.")
+                    art.set(data["slug"],data["image"])
+                    self.json_response(200,{"ok":True,"artwork":art.keys()})
+                elif path==base+"studio/artwork-refresh":
+                    if data:raise ValueError("Expected empty data.")
+                    count=art.refresh()
+                    self.json_response(200,{"ok":True,"count":count,"artwork":art.keys()})
+                elif path==base+"studio/network-open":
+                    if cancel_return is not None:cancel_return()
+                    bridge.launch_home(origin+base+"network")
+                    self.reply(200,True,"Select Run test on the TV." if bridge.client else "Network test requires a paired TV.")
+                elif presence_route:
                     if data:
                         raise ValueError("Invalid presence message.")
                     presence()

@@ -15,6 +15,7 @@
 <div class="shell">
 <nav class="nav" aria-label="Forge tools">
   <button class="navbtn active" data-panel="design" type="button" aria-pressed="true"><span class="navicon">◈</span>Design</button>
+  <button class="navbtn" data-panel="artwork" type="button" aria-pressed="false"><span class="navicon">▧</span>Artwork</button>
   <button class="navbtn" data-panel="websites" type="button" aria-pressed="false"><span class="navicon">↗</span>Web Library</button>
   <button class="navbtn" data-panel="remote" type="button" aria-pressed="false"><span class="navicon">⌘</span>Remote</button>
   <button class="navbtn" data-panel="diagnostics" type="button" aria-pressed="false"><span class="navicon">⌁</span>Diagnostics</button>
@@ -29,6 +30,12 @@
       <h2 class="spaced">Background</h2>
       <div class="background-preview" id="photoPreview" hidden><img id="photoThumb" alt="Selected background"></div>
       <div class="actions editor-actions"><button id="choosePhoto" type="button">Upload photo</button><button id="removePhoto" type="button" hidden>Remove photo</button><input id="photoFile" type="file" accept="image/jpeg,image/png,image/webp" hidden></div>
+      <div id="cropControls" hidden><p class="compact">Drag the preview or adjust framing below. The preview matches the TV’s 16:9 screen.</p>
+        <label for="photoX">Horizontal position <span id="xValue">50%</span></label><input id="photoX" type="range" min="0" max="100" value="50">
+        <label for="photoY">Vertical position <span id="yValue">50%</span></label><input id="photoY" type="range" min="0" max="100" value="50">
+        <label for="photoZoom">Zoom <span id="zoomValue">100%</span></label><input id="photoZoom" type="range" min="100" max="250" value="100">
+        <button id="resetCrop" type="button">Reset framing</button>
+      </div>
       <p class="compact">Photos override the animated background and stay on this host. JPEG, PNG or WebP; resized for the TV.</p>
       <label class="check-line"><input id="motion" type="checkbox"> Animate theme background</label>
       <h2 class="spaced">Navigation</h2>
@@ -50,6 +57,10 @@
       </div>
     </div>
   </div>
+</section>
+<section id="artwork" class="panel" hidden>
+  <div class="heading"><div><h1>App artwork.</h1><p>Load available official app images from VIZIO's public catalog, or choose your own local image.</p></div><button id="refreshArt" type="button" class="primary">Fetch VIZIO artwork</button></div>
+  <div class="card"><p class="compact">Fetching contacts VIZIO's catalog and approved VIZIO image hosts. Images are cached privately, not exported or bundled. Missing artwork retains readable text. Upload only images you have permission to use.</p><input id="artFile" type="file" accept="image/jpeg,image/png,image/webp" hidden><div id="artList" class="art-list"></div></div>
 </section>
 <section id="websites" class="panel" hidden>
   <div class="heading"><div><h1>Forge Web.</h1><p>Save websites to launch directly in your TV's web runtime.</p></div><button type="button" id="saveWeb" class="primary" disabled>Save web library</button></div>
@@ -86,6 +97,11 @@
 <section id="diagnostics" class="panel" hidden>
   <div class="heading"><div><h1>Forge Diagnostics.</h1><p>Check compatibility without exposing unique device identifiers or credentials.</p></div></div>
   <div class="card diagnostic-card">
+    <div class="preview-header"><h2>TV network speed</h2><div class="actions"><button id="networkOpen" class="primary" type="button">Open test on TV</button><button id="networkRefresh" type="button">Refresh result</button></div></div>
+    <p class="compact">The TV measures download, upload and HTTP latency to this Forge host. No internet traffic. For internet speed, use the TV’s built-in Menu → Network → Test Connection if available.</p>
+    <div id="networkCards" class="report-grid"></div><p id="networkResult" class="compact">No TV network test yet.</p>
+  </div>
+  <div class="card diagnostic-card spaced">
     <div class="preview-header"><h2>Read-only device report</h2><button id="runReport" class="primary" type="button">Run diagnostics</button></div>
     <div id="reportCards" class="report-grid"></div>
     <pre id="report" aria-label="Sanitized diagnostic report">Run diagnostics to see the filtered report.</pre>

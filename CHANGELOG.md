@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 — Framing, artwork and network diagnostics
+
+- Editable 16:9 photo framing with drag, horizontal/vertical controls and zoom; retains source photo and supports up to 1920×1920 before compression.
+- Private, optional catalog artwork import from approved VIZIO HTTPS hosts, local raster overrides and original globe icon. No app artwork bundled.
+- Bounded TV-origin LAN benchmark (download, upload, HTTP latency), results in Studio, preview does not simulate measurements. AirPlay version and Ethernet capability when reported.
+- AirPlay and native network testing guides; externally hosted catalog availability and physical TV benchmark still need validation.
+
 ## 0.6.0 — Forge Return and Studio refresh
 
 - Back navigation within Forge Web; optional bounded, one-shot stock-Home return after an observed Forge-launched app/site, without intercepting the physical remote. Hardware validation pending.

@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var state, design, lastReport, editingSite = null, busy = false;
+  var state, design, lastReport, editingSite = null, busy = false, artTarget = null;
   var $=function(id){return document.getElementById(id);};
   function status(message, error){
     $('status').textContent=message;
@@ -25,6 +25,7 @@
     design.title=$('title').value;
     design.motion=$('motion').checked;
     design.return_on_home=$('returnHome').checked;
+    design.photo_x=Number($('photoX').value);design.photo_y=Number($('photoY').value);design.photo_zoom=Number($('photoZoom').value);
   }
   function renderThemes(){
     $('themes').textContent='';
@@ -49,6 +50,7 @@
     var catalog={};state.apps.forEach(function(a){catalog[a.id]=a;});
     design.apps.forEach(function(id,i){
       var a=catalog[id],row=node('div',undefined,'app-option'),label=node('span',a.label,'app-name');
+      if((state.artwork||[]).indexOf(id)>=0){var logo=node('img',undefined,'lineup-icon');logo.src='artwork/'+id+'?v='+Date.now();logo.alt='';row.appendChild(logo);}
       row.appendChild(label);
       var up=btn('↑',function(){move(id,-1);},'tiny'),down=btn('↓',function(){move(id,1);},'tiny');
       up.setAttribute('aria-label','Move '+a.label+' earlier');down.setAttribute('aria-label','Move '+a.label+' later');
@@ -71,8 +73,17 @@
     var photo=design.photo||'';
     $('photoPreview').hidden=!photo;$('removePhoto').hidden=!photo;
     if(photo)$('photoThumb').src='data:image/jpeg;base64,'+photo;else $('photoThumb').removeAttribute('src');
-    $('motion').disabled=!!photo;
+    $('motion').disabled=!!photo;$('cropControls').hidden=!photo;
+    $('photoX').value=design.photo_x===undefined?50:design.photo_x;$('photoY').value=design.photo_y===undefined?50:design.photo_y;$('photoZoom').value=design.photo_zoom===undefined?100:design.photo_zoom;
+    updateCrop();
   }
+  function updateCrop(){
+    var x=Number($('photoX').value),y=Number($('photoY').value),z=Number($('photoZoom').value),img=$('photoThumb');
+    design.photo_x=x;design.photo_y=y;design.photo_zoom=z;
+    $('xValue').textContent=x+'%';$('yValue').textContent=y+'%';$('zoomValue').textContent=z+'%';
+    img.style.objectPosition=x+'% '+y+'%';img.style.transformOrigin=x+'% '+y+'%';img.style.transform='scale('+(z/100)+')';
+  }
+  function resetCrop(){if(!state)return;design.photo_x=50;design.photo_y=50;design.photo_zoom=100;renderPhoto();}
   function uploadPhoto(file){
     if(!state||busy||!file)return;
     if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>15*1024*1024){status('Choose a JPEG, PNG or WebP image under 15 MB.',true);return;}
@@ -82,13 +93,13 @@
     img.onload=function(){
       try{
         if(!img.width||!img.height||img.width*img.height>50*1000*1000)throw new Error('Image dimensions are too large.');
-        var canvas=document.createElement('canvas'),scale=Math.min(1,1280/img.width,720/img.height);
+        var canvas=document.createElement('canvas'),scale=Math.min(1,1920/img.width,1920/img.height);
         canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
         var ctx=canvas.getContext('2d');ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
         var data=canvas.toDataURL('image/jpeg',.83).split(',')[1],quality=.83;
         while(data.length>480000&&quality>.25){quality-=.1;data=canvas.toDataURL('image/jpeg',quality).split(',')[1];}
         if(data.length>480000)throw new Error('Photo is too complex. Try a smaller image.');
-        design.photo=data;renderPhoto();finish('Photo ready. Apply or launch to save.');
+        design.photo=data;resetCrop();finish('Photo ready. Apply or launch to save.');
       }catch(e){finish(e.message,true);}
     };
     img.onerror=reader.onerror=function(){finish('Unable to read this photo.',true);};
@@ -161,7 +172,7 @@
     a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url);},500);
   }
   function loadDesign(raw){
-    var valid=['title','message','theme','apps','websites','photo','motion','return_on_home'];
+    var valid=['title','message','theme','apps','websites','photo','motion','return_on_home','photo_x','photo_y','photo_zoom'];
     var known=state.apps.map(function(a){return a.id;});
     if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(function(k){return valid.indexOf(k)<0;}))throw new Error('Unknown design fields.');
     if(typeof raw.title!=='string'||raw.title.trim().length<1||raw.title.length>32)throw new Error('Invalid title.');
@@ -180,7 +191,9 @@
     if(raw.photo!==undefined&&(typeof raw.photo!=='string'||raw.photo.length>480000||/[^A-Za-z0-9+/=]/.test(raw.photo)))throw new Error('Invalid photo.');
     if(raw.motion!==undefined&&typeof raw.motion!=='boolean')throw new Error('Invalid motion setting.');
     if(raw.return_on_home!==undefined&&typeof raw.return_on_home!=='boolean')throw new Error('Invalid return setting.');
-    design={title:raw.title,theme:raw.theme,apps:apps,websites:websites,photo:raw.photo||'',motion:raw.motion!==false,return_on_home:!!raw.return_on_home};clearWebsiteForm();renderDesign();status('Design loaded locally. Apply when ready.');
+    var x=raw.photo_x===undefined?50:raw.photo_x,y=raw.photo_y===undefined?50:raw.photo_y,z=raw.photo_zoom===undefined?100:raw.photo_zoom;
+    if(!Number.isInteger(x)||!Number.isInteger(y)||!Number.isInteger(z)||x<0||x>100||y<0||y>100||z<100||z>250)throw new Error('Invalid photo framing.');
+    design={title:raw.title,theme:raw.theme,apps:apps,websites:websites,photo:raw.photo||'',motion:raw.motion!==false,return_on_home:!!raw.return_on_home,photo_x:x,photo_y:y,photo_zoom:z};clearWebsiteForm();renderDesign();status('Design loaded locally. Apply when ready.');
   }
   function sendAction(action){
     if(!state||busy)return;
@@ -191,13 +204,65 @@
     state.apps.filter(function(a){return a.id!=='web-library';}).forEach(function(a){$('remoteApps').appendChild(btn(a.label,function(){sendAction(a.id);}));});
     Object.keys(state.inputs).forEach(function(id){$('remoteInputs').appendChild(btn(state.inputs[id],function(){sendAction(id);}));});
   }
+  function renderArtwork(){
+    $('artList').textContent='';
+    state.apps.filter(function(a){return a.id!=='web-library';}).forEach(function(a){
+      var row=node('div',undefined,'art-option'),picture=node('div',undefined,'art-picture'),has=(state.artwork||[]).indexOf(a.id)>=0;
+      if(has){var img=node('img');img.src='artwork/'+a.id+'?v='+Date.now();img.alt=a.label;picture.appendChild(img);}else picture.textContent=a.label;
+      row.appendChild(picture);row.appendChild(node('strong',a.label));
+      var actions=node('div',undefined,'actions');
+      actions.appendChild(btn('Upload',function(){if(!busy){artTarget=a.id;$('artFile').click();}}));
+      var clear=btn('Remove',function(){saveArtwork(a.id,'');});clear.disabled=!has;actions.appendChild(clear);
+      row.appendChild(actions);$('artList').appendChild(row);
+    });
+  }
+  function applyArtwork(r){state.artwork=r.artwork;renderArtwork();renderApps();refreshPreview();}
+  function saveArtwork(slug,image){
+    if(!state||busy)return;busy=true;
+    request('studio/artwork',{slug:slug,image:image}).then(function(r){applyArtwork(r);status('Artwork saved. Launch on TV to refresh the lineup.');}).catch(function(e){status(e.message,true);}).finally(function(){busy=false;});
+  }
+  function uploadArtwork(file,slug){
+    if(!state||busy||!file||!slug)return;
+    if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>10*1024*1024){status('Choose an image under 10 MB.',true);return;}
+    busy=true;var reader=new FileReader(),img=new Image();
+    img.onload=function(){
+      try{
+        if(!img.width||!img.height||img.width*img.height>50000000)throw new Error('Image dimensions too large.');
+        var canvas=document.createElement('canvas'),scale=Math.min(1,512/img.width,512/img.height);
+        canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+        var data=canvas.toDataURL('image/png').split(',')[1];
+        if(data.length>428000){var ctx=canvas.getContext('2d');ctx.globalCompositeOperation='destination-over';ctx.fillStyle='#111';ctx.fillRect(0,0,canvas.width,canvas.height);data=canvas.toDataURL('image/jpeg',.8).split(',')[1];}
+        busy=false;saveArtwork(slug,data);
+      }catch(e){busy=false;status(e.message,true);}
+    };
+    reader.onerror=img.onerror=function(){busy=false;status('Unable to load image.',true);};
+    reader.onload=function(){img.src=reader.result;};reader.readAsDataURL(file);
+  }
+  function refreshArtwork(){
+    if(!state||busy)return;busy=true;$('refreshArt').disabled=true;status('Fetching VIZIO catalog and available artwork…');
+    request('studio/artwork-refresh',{}).then(function(r){applyArtwork(r);status(r.count?'Loaded '+r.count+' app images. Launch on TV to refresh.':'No supported icons returned. You can upload local artwork instead.',!r.count);}).catch(function(){status('VIZIO artwork unavailable over supported HTTPS. Upload local artwork instead.',true);}).finally(function(){busy=false;$('refreshArt').disabled=false;});
+  }
+  function networkResult(){
+    if(!state)return;
+    request('studio/network').then(function(r){
+      var list=$('networkCards');list.textContent='';
+      if(!r.result){$('networkResult').textContent='No TV network test yet.';return;}
+      var values={'Download (LAN)':r.result.download_mbps,'Upload (LAN)':r.result.upload_mbps,'HTTP latency':r.result.latency_ms};
+      Object.keys(values).forEach(function(k,i){var card=node('div',undefined,'report-item');card.appendChild(node('small',k));card.appendChild(node('strong',values[k]===null?'Unavailable':values[k].toFixed(1)+(i===2?' ms':' Mbps')));list.appendChild(card);});
+      $('networkResult').textContent='Last TV test: '+new Date(r.result.recorded_at*1000).toLocaleString();
+    }).catch(function(e){status(e.message,true);});
+  }
+  function openNetwork(){
+    if(!state||busy||state.preview){status('A paired TV is required for a real network test.',true);return;}
+    busy=true;request('studio/network-open',{}).then(function(r){status(r.message);}).catch(function(e){status(e.message,true);}).finally(function(){busy=false;});
+  }
   function diagnostics(){
     if(!state||busy)return;busy=true;$('runReport').disabled=true;status('Running read-only diagnostics…');
     request('studio/diagnostics',{}).then(function(r){
       lastReport=r.report;$('report').textContent=JSON.stringify(lastReport,null,2);
       $('reportCards').textContent='';
       var values={Mode:lastReport.mode,'API reachable':lastReport.api_reachable===null?'Not connected':lastReport.api_reachable?'Yes':'No',Power:lastReport.power};
-      if(lastReport.device){values.Model=lastReport.device.model||'Unknown';values.Firmware=lastReport.device.firmware||'Unknown';values.Conjure=lastReport.device.conjure_version||'Unknown';}
+      if(lastReport.device){values.Model=lastReport.device.model||'Unknown';values.Firmware=lastReport.device.firmware||'Unknown';values.Conjure=lastReport.device.conjure_version||'Unknown';values.AirPlay=lastReport.device.airplay_version||'Not reported';values.Ethernet=lastReport.device.ethernet_capable===true?'Reported capable':lastReport.device.ethernet_capable===false?'Not reported capable':'Unknown';}
       Object.keys(values).forEach(function(k){var item=node('div',undefined,'report-item');item.appendChild(node('small',k));item.appendChild(node('strong',String(values[k])));$('reportCards').appendChild(item);});
       $('downloadReport').disabled=false;status('Diagnostics complete. Review the filtered report before sharing.');
     }).catch(function(e){status(e.message,true);}).finally(function(){busy=false;$('runReport').disabled=false;});
@@ -209,6 +274,15 @@
     });
   });
   Array.prototype.forEach.call(document.querySelectorAll('[data-key]'),function(b){b.addEventListener('click',function(){sendAction('key:'+b.getAttribute('data-key'));});});
+  ['photoX','photoY','photoZoom'].forEach(function(id){$(id).addEventListener('input',function(){if(state)updateCrop();});});
+  var drag=null, cropPreview=$('photoPreview');
+  cropPreview.addEventListener('pointerdown',function(e){if(!state||busy||!design.photo)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,px:Number($('photoX').value),py:Number($('photoY').value)};try{cropPreview.setPointerCapture(e.pointerId);}catch(err){}e.preventDefault();});
+  cropPreview.addEventListener('pointermove',function(e){if(!drag||e.pointerId!==drag.id)return;var r=cropPreview.getBoundingClientRect();$('photoX').value=Math.round(Math.max(0,Math.min(100,drag.px-(e.clientX-drag.x)*100/r.width)));$('photoY').value=Math.round(Math.max(0,Math.min(100,drag.py-(e.clientY-drag.y)*100/r.height)));updateCrop();});
+  ['pointerup','pointercancel','lostpointercapture'].forEach(function(event){cropPreview.addEventListener(event,function(){drag=null;});});
+  $('resetCrop').addEventListener('click',resetCrop);
+  $('refreshArt').addEventListener('click',refreshArtwork);
+  $('artFile').addEventListener('change',function(){var f=this.files[0];this.value='';uploadArtwork(f,artTarget);});
+  $('networkOpen').addEventListener('click',openNetwork);$('networkRefresh').addEventListener('click',networkResult);
   $('choosePhoto').addEventListener('click',function(){if(state&&!busy)$('photoFile').click();});
   $('photoFile').addEventListener('change',function(){var f=this.files[0];this.value='';uploadPhoto(f);});
   $('removePhoto').addEventListener('click',function(){if(state&&!busy){design.photo='';renderPhoto();status('Photo removed. Apply to save.');}});
@@ -227,7 +301,7 @@
   request('studio/state').then(function(result){
     state=result;design=clone(result.settings);$('session').textContent=result.preview?'OFFLINE PREVIEW':result.persistent?'FORGE CORE':'LOCAL TV SESSION';
     if(result.preview)$('launch').textContent='Simulate launch ↗';
-    renderDesign();renderRemote();$('apply').disabled=false;$('launch').disabled=false;$('saveWeb').disabled=false;
+    renderDesign();renderRemote();renderArtwork();networkResult();$('apply').disabled=false;$('launch').disabled=false;$('saveWeb').disabled=false;
     status('Ready. Customize the design or open Forge Remote.');
   }).catch(function(e){status('Unable to load Studio: '+e.message,true);});
 })();

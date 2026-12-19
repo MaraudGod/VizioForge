@@ -22,6 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from forge_sdk import TvClient, NoRedirect, RouteChanged, local_tv_ip, require_source, route_source
+from forge_artwork import ArtworkStore
 from launcher import Bridge, Settings, StudioState, handler_factory, local_address, validate_settings
 
 DEFAULT_PROFILE = Path.home() / ".config" / "vizioforge" / "core.local.json"
@@ -635,7 +636,7 @@ def serve(path, profile, on_wake, on_reconnect=False, resume_session=False):
     server.RequestHandlerClass = handler_factory(bridge, profile.design, profile.base,
                                                 {profile.host, profile.tv}, profile.origin, state, presence.mark if presence else None,
                                                 presence.invalidate if presence else None,
-                                                arrived, tracker.arm, tracker.cancel)
+                                                arrived, tracker.arm, tracker.cancel, ArtworkStore(path.with_name(path.stem+".artwork.local.json")))
     stopped = threading.Event()
     stopping = False
     def stop(*_):

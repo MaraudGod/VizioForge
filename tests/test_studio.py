@@ -28,6 +28,25 @@ class StudioTests(unittest.TestCase):
         else:h.do_POST()
         return h.send_data.call_args.args
 
+    def test_network_tv_only_and_artwork_host_only(self):
+        self.client.ip="192.168.50.20"
+        self.assertIn(b'data-demo="false"',self.handle("/test/network",client=self.client.ip)[1])
+        self.assertIn(b'data-demo="true"',self.handle("/test/preview-network")[1])
+        self.assertEqual(self.handle("/test/net/start",{})[0],404)
+        self.assertEqual(self.handle("/test/net/start",{},client=self.client.ip,origin="https://example.com")[0],403)
+        code,body,_=self.handle("/test/net/start",{},client=self.client.ip)
+        self.assertEqual(code,200)
+        ticket=json.loads(body)["ticket"]
+        self.assertEqual(self.handle("/test/net/ping?ticket="+ticket)[0],404)
+        self.assertEqual(self.handle("/test/net/ping?ticket="+ticket,client=self.client.ip)[0],200)
+        self.assertEqual(self.handle("/test/net/finish",{"ticket":ticket,"results":{"latency_ms":20,"download_mbps":None,"upload_mbps":None}},client=self.client.ip)[0],200)
+        self.assertEqual(json.loads(self.handle("/test/studio/network")[1])["result"]["latency_ms"],20)
+        self.assertEqual(self.handle("/test/studio/network",client=self.client.ip)[0],404)
+        self.assertEqual(self.handle("/test/studio/artwork",{"slug":"netflix","image":""},client=self.client.ip)[0],404)
+        self.assertEqual(self.handle("/test/studio/artwork",{"slug":"netflix","image":""})[0],200)
+        self.assertEqual(self.handle("/test/studio/network-open",{})[0],200)
+        self.client.launch.assert_called_once_with(4,"17","http://192.168.50.10:8080/test/network")
+
     def test_presence_only_for_explicit_resume_and_real_tv(self):
         self.client.ip = "192.168.50.20"
         self.assertEqual(self.handle("/test/presence", {}, client=self.client.ip)[0],404)

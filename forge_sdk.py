@@ -201,6 +201,8 @@ def safe_report(result: dict) -> dict:
         "api_version": safe_scalar(info.get("API_VERSION")),
         "vizio_os": safe_scalar(binaries.get("VIZIOS")),
         "conjure_version": safe_scalar(binaries.get("CONJURE")),
+        "airplay_version": safe_scalar(binaries.get("AIRPLAY")),
+        "ethernet_capable": capabilities.get("RJ45") if type(capabilities.get("RJ45")) is bool else None,
         "conjure_system_ui": safe_scalar(capabilities.get("CONJURE_SYSTEM_UI")),
     }
 

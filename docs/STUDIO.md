@@ -11,7 +11,9 @@ Run `python3 launcher.py --preview` to try Studio without hardware, or run `pyth
 - **Identity:** change the large home-screen title. The legacy message tile was removed.
 - **Theme gallery:** choose one of six distinct animations; Matrix rain, Amber oscilloscope, Ice crystals, Violet aurora, Ember sparks and Mono geometric orbits.
 - **App lineup:** remove a shortcut with ×, restore it from Available shortcuts with +, and reorder it. Web Library is a movable tile. The stock VIZIO Home shortcut is always kept.
-- **Background:** upload a JPEG, PNG or WebP under 15 MB. Studio decodes and resizes it locally to fit 1280×720, converts it to JPEG (up to 360 KB), and strips original metadata via canvas. The private Core profile retains it; the TV receives it over the authorized LAN session. Remove it to restore animation.
+- **Background:** upload a JPEG, PNG or WebP under 15 MB. Studio decodes and resizes it locally to fit within 1920×1920, converts it to JPEG (up to 360 KB), and strips original metadata via canvas. The private Core profile retains it; the TV receives it over the authorized LAN session. Adjust its 16:9 framing through drag, horizontal/vertical position and zoom. The source photo remains intact; remove it to restore animation.
+- **Artwork:** explicitly contact VIZIO’s public catalog over HTTPS to retrieve available raster logos on the host, or upload your own permitted image. Core caches these privately; artwork is not exported.
+- **Network:** open the TV-side LAN benchmark under Diagnostics and refresh the latest result.
 - **Navigation:** opt in to Forge Return on Core; see [limitations](CORE.md#forge-return-experimental).
 - **Apply to preview:** validate and store the design for the current session; the preview is the actual launcher rendered in a frame, with simulated actions.
 - **Launch on TV:** apply the design and explicitly send the local launcher URL to the paired TV. In preview mode this button only simulates the launch.

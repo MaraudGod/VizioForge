@@ -8,7 +8,7 @@ Compatibility is determined by actual firmware and runtime behavior, not just th
 |---|---:|---|---|---|
 | VIZIO V555-G4 | 185 | 2.600.596.0-10 | 3.0.12-2507.0002 | Prototype paired successfully, displayed a custom web page and home interface, and accepted physical remote navigation. |
 
-The public VizioForge build generalizes that prototype and still needs end-to-end testing. The source prototype's owner reported that it worked; individual streaming-app and input configurations were not systematically recorded. No other models are claimed as supported at this time.
+The public VizioForge build generalizes that prototype and still needs end-to-end testing. Studio, Remote and the SDK were added in v0.2.0 and currently have offline tests. Use `--diagnose` or the Studio Diagnostics tab for a structured, privacy-filtered report. The source prototype's owner reported that it worked; individual streaming-app and input configurations were not systematically recorded. No other models are claimed as supported at this time.
 
 ## Report a result
 

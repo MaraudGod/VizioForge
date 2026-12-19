@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 — the Forge suite
+
+- Forge Studio: interactive visual editor, app visibility/order, six palettes, session configuration and JSON import/export.
+- Host-only Forge Remote: directional controls, volume, mute, channel, stock Home, native apps and HDMI.
+- Forge Diagnostics: structured read-only compatibility output in the CLI and Studio.
+- Standalone Python SDK with allowlisted remote actions and an example.
+- Expanded knowledge base and shared theme gallery.
+- Preview actions isolated from the live TV; additional offline route and state tests.
+
+New features are implemented and offline-tested but require hardware validation. Remote key mappings can vary.
+
 ## 0.1.0 — initial community release
 
 - Local PIN pairing and in-memory authentication.

@@ -35,7 +35,7 @@
     if(action==='love'){loveOpen=true;love.style.display='flex';closeLove.focus();return;}
     busy=true;feedback('Requesting '+n.textContent.trim().replace(/\s+/g,' ')+' …',false);
     var xhr=new XMLHttpRequest();
-    xhr.open('POST','action',true);
+    xhr.open('POST',document.body.getAttribute('data-demo')==='true'?'preview-action':'action',true);
     xhr.setRequestHeader('Content-Type','application/json');
     xhr.timeout=15000;
     xhr.onload=function(){
@@ -45,7 +45,7 @@
         feedback(r.message||'No response from bridge.',!r.ok);
       }catch(e){feedback('Unexpected bridge response.',true);}
     };
-    xhr.onerror=xhr.ontimeout=function(){busy=false;feedback('Bridge unavailable. Check the Mac terminal.',true);};
+    xhr.onerror=xhr.ontimeout=function(){busy=false;feedback('Bridge unavailable. Check the host terminal.',true);};
     xhr.send(JSON.stringify({action:action}));
   }
   nodes.forEach(function(n,i){
@@ -72,7 +72,15 @@
   clock();setInterval(clock,1000);
 
   // Original data-rain effect, deliberately capped to keep older TV hardware responsive.
-  var palette=theme==='amber'?['#100900','rgba(16,9,0,0.16)','rgba(255,179,58,.72)','rgba(170,106,31,.45)','rgba(255,225,165,.85)']:theme==='ice'?['#02090f','rgba(2,9,15,0.16)','rgba(82,184,255,.72)','rgba(32,115,159,.45)','rgba(185,233,255,.85)']:['#020906','rgba(2,9,6,0.16)','rgba(55,246,119,.72)','rgba(28,149,71,.45)','rgba(173,255,200,.85)'];
+  var palettes={
+    matrix:['#020906','rgba(2,9,6,0.16)','rgba(55,246,119,.72)','rgba(28,149,71,.45)','rgba(173,255,200,.85)'],
+    amber:['#100900','rgba(16,9,0,0.16)','rgba(255,179,58,.72)','rgba(170,106,31,.45)','rgba(255,225,165,.85)'],
+    ice:['#02090f','rgba(2,9,15,0.16)','rgba(82,184,255,.72)','rgba(32,115,159,.45)','rgba(185,233,255,.85)'],
+    violet:['#0c0615','rgba(12,6,21,0.16)','rgba(172,104,255,.72)','rgba(106,55,164,.45)','rgba(228,194,255,.85)'],
+    ember:['#130805','rgba(19,8,5,0.16)','rgba(255,99,55,.72)','rgba(175,55,29,.45)','rgba(255,182,134,.85)'],
+    mono:['#080a0c','rgba(8,10,12,0.16)','rgba(201,211,222,.72)','rgba(123,133,145,.45)','rgba(245,248,255,.85)']
+  };
+  var palette=palettes[theme]||palettes.matrix;
   var canvas=document.getElementById('rain'),ctx=canvas.getContext('2d');
   if(!ctx)return;
   var glyphs='0123456789ABCDEF<>+=::/\\アイカキサシタチナニハヒマミヤユラリワ';

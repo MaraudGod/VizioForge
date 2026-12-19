@@ -2,94 +2,131 @@
 
 **Your TV. Your home screen. Your rules.**
 
-VizioForge is an unofficial, local-first toolkit for customizing compatible VIZIO SmartCast TVs. It renders a custom home interface in the TV's own Conjure web runtime, uses the original remote, and opens native streaming apps through the local SmartCast API.
+![VizioForge — local-first SmartCast customization](docs/assets/banner.jpg)
 
-No root required. No firmware flashing. No cloud service. No Python dependencies.
+**An open-source, local-first customization toolkit for compatible VIZIO SmartCast televisions.** Design a launcher, run it in your TV's own web runtime, control your native apps, and learn the protocol — without flashing firmware or installing a third-party TV OS.
 
-> **Early release — v0.1.0.** The prototype has been demonstrated on one V555-G4. The generalized toolkit, individual app IDs, and other models need community testing. This is a hosted launcher, not a permanent TV OS replacement.
+`Python 3.10+` · `Zero pip dependencies` · `MIT` · `v0.2.0`
 
-## What you can build
+> Experimental community project. The original core prototype ran on a V555-G4. The new Studio, remote, themes and SDK are implemented and tested offline; real-device validation is ongoing. This is a network-hosted launcher, **not** a permanent Home-button replacement.
 
-- A Matrix-inspired, animated television home screen with a live clock.
-- Three selectable themes: Matrix, Amber, Ice.
-- Your own title and message screen, with no changes to the source required.
-- Remote D-pad and OK navigation, streaming shortcuts, HDMI controls and access to stock VIZIO Home.
-- A read-only, privacy-filtered compatibility report for testing new TV models.
-- An offline local-browser demonstration that never contacts a television.
+## The Forge suite
 
-## Get started
-
-You need a compatible VIZIO SmartCast TV, a computer on the **same trusted local network**, and Python 3.10+.
-
-1. On your TV, open **Settings → System → System Information → Network Information**. Note the private IPv4 address.
-2. Download or clone this repository. Open Terminal (macOS/Linux) or PowerShell (Windows) in that folder.
-3. Start the launcher:
-
-   ```sh
-   python3 launcher.py --tv YOUR_TV_IP
-   ```
-
-   On Windows, use `py -3 launcher.py --tv YOUR_TV_IP`. Replace the placeholder with the IP you found on your own TV.
-
-4. The TV should display a four-digit pairing PIN. Enter it **locally** at the hidden prompt.
-5. The TV should open VizioForge. Use the physical remote's directional buttons and OK.
-
-Keep the program running on your computer. Press Enter in its Terminal to relaunch VizioForge after opening a native app; enter `q` to stop. Your remote's physical Home button returns to the manufacturer's home screen.
-
-### Make it yours
-
-```sh
-python3 launcher.py --tv YOUR_TV_IP --title "Cinema Room" --theme ice
-python3 launcher.py --tv YOUR_TV_IP --title "Living Room" --theme amber --message "Movie night!"
-```
-
-Or copy `config.example.json` to `config.local.json`, edit the settings, then run:
-
-```sh
-python3 launcher.py --tv YOUR_TV_IP --config config.local.json
-```
-
-The local config is ignored by Git. Customize the source under `web/` for more control. Keep the built-in app action allowlist and remote navigation contract intact when editing.
-
-### Preview without hardware
-
-```sh
-python3 launcher.py --preview --theme matrix
-```
-
-Open the printed local URL in any browser. Use keyboard arrows and Enter. App actions are simulated; no TV connection or pairing occurs.
-
-### Check compatibility without pairing
-
-```sh
-python3 launcher.py --tv YOUR_TV_IP --inspect
-```
-
-This uses a read-only SmartCast endpoint and prints an explicit set of hardware/software fields. It omits serial numbers, device identifiers, advertising IDs, IP/MAC addresses, cast names and credentials.
-
-## Documentation
-
-| Guide | Purpose |
+| Tool | What it does |
 |---|---|
-| [Getting started](docs/GETTING_STARTED.md) | Setup, pairing, preview, custom themes and troubleshooting |
-| [Compatibility](docs/COMPATIBILITY.md) | Hardware testing, limitations and reporting a result |
-| [Protocol notes](docs/PROTOCOL.md) | How the local API and web launcher work |
-| [Security](SECURITY.md) | Trust boundaries, credentials and disclosure |
-| [Contributing](CONTRIBUTING.md) | Tests, feature proposals, and privacy-safe reports |
-| [Changelog](CHANGELOG.md) | Changes by release |
+| **Forge Studio** | Visual editor with an interactive, simulated TV preview; customize branding, themes, app lineup and message; import/export private JSON designs |
+| **Forge Home** | Native TV web-runtime launcher supporting the physical remote, streaming shortcuts and HDMI navigation |
+| **Forge Themes** | Six data-rain palettes with [shareable presets](themes/): Matrix, Amber, Ice, Violet, Ember, Mono |
+| **Forge Remote** | Host-browser D-pad, volume, mute, channels, stock Home, app and HDMI controls |
+| **Forge Diagnostics** | Read-only, privacy-filtered compatibility reporting; inspect before pairing |
+| **Forge SDK** | Importable, dependency-free Python client for documented local SmartCast operations |
+| **Forge Knowledge Base** | The practical guides, architecture notes, security boundaries and hardware results that explain how it works |
 
-## Project direction
+## Quick start
 
-VizioForge is intended to be a **learning resource and modding toolkit**, not just one pre-designed dashboard. The first milestone is a reversible, reproducible and beginner-accessible launcher. Future ideas include a graphical theme editor, a verified device-specific app catalog, more input/remote integrations, and explicit opt-in re-launch automation.
+1. On the TV, find its private IPv4 address under **Settings → System → System Information → Network Information**.
+2. Download this repository using **Code → Download ZIP** (or clone it). Open Terminal in the extracted folder.
+3. Make sure Python 3.10 or newer is available and the TV and computer are on the same trusted LAN.
 
-Firmware/root research is a separate, hardware-specific topic. This release does not modify firmware, unlock bootloaders, bypass service restrictions or implement an automatic takeover.
+```sh
+python3 launcher.py --tv YOUR_TV_IP
+```
 
-## Important limitations
+On Windows use `py -3 launcher.py --tv YOUR_TV_IP`. Replace the placeholder with the TV's own address. Type the 4-digit PIN displayed on the TV when prompted.
 
-- Devices, API ports, app IDs and Conjure availability vary by model and firmware.
-- A successful API reply means the request was accepted, not necessarily that the requested app visibly launched.
-- Native streaming apps use their normal accounts and service availability; VizioForge does not supply or circumvent them.
-- The local host must stay reachable. There is no permanent Home-button replacement in this release.
-- Only use this project on TVs you own or have explicit permission to administer. Do not port-forward its API or launcher.
+The TV receives the custom home screen. The terminal also prints a **Forge Studio** URL for the computer running VizioForge. Open that URL in a browser to edit the home screen visually, then click **Launch on TV**. Keep the host running. Enter in the terminal relaunches the custom home; the TV's physical Home button returns to stock VIZIO Home.
 
-MIT licensed. VizioForge is an independent community project and is not affiliated with or endorsed by VIZIO, Walmart, or streaming services. Names are used to identify compatible platforms and applications.
+### Try it before connecting any TV
+
+```sh
+python3 launcher.py --preview
+```
+
+Open the printed Studio URL. The design editor, app placement, six themes, preview and remote UI work without a television; actions are simulated. Preview clicks never trigger real TV controls even if Studio is used in a live session.
+
+### Customize from the terminal
+
+```sh
+python3 launcher.py --tv YOUR_TV_IP --title "Cinema Room" --theme violet
+python3 launcher.py --tv YOUR_TV_IP --config themes/ember.json
+python3 launcher.py --tv YOUR_TV_IP --diagnose
+```
+
+- `--inspect`: field-allowlisted hardware report; no pairing required.
+- `--diagnose`: structured reachability and compatibility report; no automatic pairing.
+- `--config`: reuse an exported design; personal designs use a Git-ignored `*.local.json` file.
+- `--no-launch`: start the bridge/Studio without opening the launcher automatically.
+- `--api-port 9000`: try the documented older API port when appropriate.
+
+## Why VizioForge?
+
+VIZIO API references and client libraries are incredibly valuable. VizioForge builds on that publicly documented protocol to bridge the gap between **what the TV can do** and **what an owner can actually build**.
+
+| Capability | API reference | VizioForge |
+|---|---|---|
+| Learn request formats and endpoints | Yes | Protocol notes and source |
+| Run a custom TV interface | Requires building your own software | Built-in Home |
+| Design and preview without a TV | Requires separate tooling | Studio |
+| Share a personal launcher safely | Manual configuration | Theme presets and local JSON export |
+| Test hardware without exposing raw identifiers | Manual filtering | Allowlisted diagnostics |
+| Build a Python integration | Implement or choose a client | Importable SDK |
+| Contribute reproducible compatibility results | Depends on project | Dedicated issue template and reporting guide |
+
+We credit the existing work in [protocol notes](docs/PROTOCOL.md). The goal is not to replace excellent API references or claim universal hardware compatibility. It is to make owner-directed TV customization easier, safer, more creative, and easier to contribute to.
+
+## Knowledge base
+
+- [Getting started](docs/GETTING_STARTED.md) — connect, pair, launch and troubleshoot.
+- [Forge Studio](docs/STUDIO.md) — visual design and app ordering.
+- [Theme gallery](themes/README.md) — use and contribute theme presets.
+- [Forge Remote](docs/REMOTE.md) — supported controls and firmware caveats.
+- [Forge Diagnostics](docs/COMPATIBILITY.md) — test a model and share only safe fields.
+- [SDK guide](docs/SDK.md) — use the Python client in an independent project.
+- [Protocol and architecture](docs/PROTOCOL.md) — the local bridge and why it works.
+- [Knowledge base index](docs/KNOWLEDGE_BASE.md) — learning path for TV owners and developers.
+- [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+
+## Architecture
+
+```text
+        Forge Studio on your computer
+                  |
+         private local session URL
+                  |
+         VizioForge host bridge   <------ TV's custom home (HTML/CSS/JS)
+                  |
+       owner-paired SmartCast API
+                  |
+       VIZIO TV + native applications
+```
+
+Your streaming apps remain native. The TV authentication token stays in the host process, not in the webpage, config file or repository. No cloud service, paid API or third-party Python package is needed.
+
+## Development
+
+```sh
+python3 -m unittest discover -s tests -v
+python3 -m py_compile launcher.py forge_sdk.py
+node --check web/app.js
+node --check web/studio.js
+```
+
+GitHub Actions runs the offline tests. The project deliberately distinguishes simulated tests from hardware observations.
+
+## Roadmap
+
+- [x] PIN pairing and private local bridge
+- [x] TV home, six theme palettes and physical remote focus
+- [x] Forge Studio, themed design import/export and app-order editing
+- [x] Host-only remote and filtered diagnostics
+- [x] Dependency-free Python SDK and public documentation
+- [ ] Expanded real-TV compatibility matrix and verified app catalogs
+- [ ] Community theme submissions and additional layout templates
+- [ ] Explicit opt-in boot/relaunch management that does not interrupt native apps
+- [ ] Evaluate additional VIZIO platforms and firmware versions
+
+## Safety & limitations
+
+Only control televisions you own or are authorized to administer. A successful API reply means a request was accepted, not necessarily that an app opened or a button behaved as expected. App IDs and key mappings differ by model, region and firmware. The host must remain reachable. No root, bootloader modification, firmware flashing, content-service bypass, or forced persistent takeover is included. Do not expose the TV API or the local session URL to the internet.
+
+**MIT licensed.** VizioForge is independent of VIZIO, Walmart, and streaming services. Their names identify compatible platforms or applications, not an affiliation or endorsement.

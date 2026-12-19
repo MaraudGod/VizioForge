@@ -5,29 +5,24 @@ from __future__ import annotations
 import argparse
 import getpass
 import html
-import ipaddress
 import json
 import os
 import re
 import secrets
 import socket
-import ssl
 import sys
 import threading
 import urllib.error
-import urllib.request
-import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-__version__ = "0.1.0"
+from forge_sdk import TvClient, safe_report, local_tv_ip, INPUT_PATH, INPUTS, REMOTE_KEYS
+
+__version__ = "0.2.0"
 WEB = Path(__file__).resolve().parent / "web"
-INPUT_PATH = "/menu_native/dynamic/tv_settings/devices/current_input"
-INPUTS = {"hdmi1": "HDMI 1", "hdmi2": "HDMI 2", "hdmi3": "HDMI 3"}
-THEMES = ("matrix", "amber", "ice")
-LAN_NETWORKS = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16"))
+THEMES = ("matrix", "amber", "ice", "violet", "ember", "mono")
 
 
 @dataclass(frozen=True)
@@ -58,111 +53,15 @@ APPS = (
 )
 
 
-def local_tv_ip(value: str) -> str:
-    """Only accept explicit, numeric LAN IPv4 addresses; never follow redirects."""
-    address = ipaddress.IPv4Address(value.strip())
-    if not any(address in net for net in LAN_NETWORKS):
-        raise ValueError("Use the TV's private IPv4 address from its Network Information screen.")
-    return str(address)
-
-
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
-class TvClient:
-    """Fixed-destination SmartCast client. Does not cache, log or transmit credentials elsewhere."""
-
-    def __init__(self, ip: str, port: int = 7345, token: str = ""):
-        self.ip = local_tv_ip(ip)
-        if port not in (7345, 9000):
-            raise ValueError("Supported SmartCast API ports are 7345 and 9000.")
-        self.port = port
-        self.token = token
-        # Retail SmartCast commonly presents a non-matching local certificate.
-        # Trust is limited to the owner-specified numeric LAN destination.
-        context = ssl._create_unverified_context()
-        self.opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({}),
-            urllib.request.HTTPSHandler(context=context),
-            NoRedirect(),
-        )
-
-    def request(self, path: str, payload: dict | None = None, authenticated: bool = True) -> dict:
-        if not path.startswith("/") or path.startswith("//"):
-            raise ValueError("Invalid API path.")
-        headers = {"Content-Type": "application/json"}
-        if authenticated and self.token:
-            headers["AUTH"] = self.token
-        req = urllib.request.Request(
-            f"https://{self.ip}:{self.port}{path}",
-            data=json.dumps(payload).encode() if payload is not None else None,
-            headers=headers,
-            method="PUT" if payload is not None else "GET",
-        )
-        with self.opener.open(req, timeout=10) as response:
-            result = json.loads(response.read(1024 * 1024))
-        status = result.get("STATUS", {}).get("RESULT")
-        if status != "SUCCESS":
-            raise RuntimeError("TV rejected request: " + str(status or "unknown")[:80])
-        return result
-
-    def pair(self) -> None:
-        if not sys.stdin.isatty():
-            raise RuntimeError("Interactive PIN pairing requires a Terminal; alternatively provide TV_AUTH in the environment.")
-        identity = "VizioForge-" + uuid.uuid4().hex
-        reply = self.request("/pairing/start", {"DEVICE_ID": identity, "DEVICE_NAME": "VizioForge"}, False)
-        challenge = reply["ITEM"]
-        try:
-            pin = getpass.getpass("Enter the four-digit PIN displayed on your TV: ")
-        except (KeyboardInterrupt, EOFError):
-            pin = ""
-        if not re.fullmatch(r"[0-9]{4}", pin):
-            raise ValueError("Pairing cancelled or PIN invalid. Restart to request a new PIN.")
-        response = self.request("/pairing/pair", {
-            "DEVICE_ID": identity,
-            "CHALLENGE_TYPE": challenge["CHALLENGE_TYPE"],
-            "PAIRING_REQ_TOKEN": challenge["PAIRING_REQ_TOKEN"],
-            "RESPONSE_VALUE": pin,
-        }, False)
-        token = response.get("ITEM", {}).get("AUTH_TOKEN")
-        if not isinstance(token, str) or not token:
-            raise RuntimeError("Pairing did not return an authentication token.")
-        self.token = token
-        print("Pairing successful. Token retained in memory only.")
-
-    def launch(self, ns: int, app_id: str, message: str = "") -> None:
-        self.request("/app/launch", {"VALUE": {"APP_ID": app_id, "NAME_SPACE": ns, "MESSAGE": message}})
-
-    def switch_input(self, cname: str) -> None:
-        if cname not in INPUTS:
-            raise ValueError("Unsupported input.")
-        current = self.request(INPUT_PATH)
-        self.request(INPUT_PATH, {"REQUEST": "MODIFY", "VALUE": cname, "HASHVAL": current["ITEMS"][0]["HASHVAL"]})
-
-    def report(self) -> dict:
-        return safe_report(self.request("/state/device/deviceinfo", authenticated=False))
-
-
-def safe_report(result: dict) -> dict:
-    """Explicit allowlist. Never return raw TV info, serial, MAC, ESN, DIID, IP or advertising IDs."""
-    items = result.get("ITEMS") or [{}]
-    info = items[0].get("VALUE") or {}
-    system = info.get("SYSTEM_INFO") or {}
-    capabilities = info.get("CAPABILITIES") or {}
-    binaries = info.get("BINARIES") or {}
-    def safe_scalar(value):
-        return value if isinstance(value, (str, int, bool)) and len(str(value)) <= 120 else None
-    return {
-        "model": safe_scalar(info.get("MODEL_NAME") or system.get("MODEL_NAME")),
-        "model_group": safe_scalar(system.get("MODEL_GROUP")),
-        "firmware": safe_scalar(system.get("VERSION")),
-        "api_version": safe_scalar(info.get("API_VERSION")),
-        "vizio_os": safe_scalar(binaries.get("VIZIOS")),
-        "conjure_version": safe_scalar(binaries.get("CONJURE")),
-        "conjure_system_ui": safe_scalar(capabilities.get("CONJURE_SYSTEM_UI")),
-    }
+THEME_GALLERY = (
+    {"id": "matrix", "name": "Matrix", "description": "Green data rain", "accent": "#7affad", "background": "#020906"},
+    {"id": "amber", "name": "Amber", "description": "Retro terminal", "accent": "#ffca7b", "background": "#100900"},
+    {"id": "ice", "name": "Ice", "description": "Cold blue circuits", "accent": "#91d7ff", "background": "#02090f"},
+    {"id": "violet", "name": "Violet", "description": "Midnight ultraviolet", "accent": "#cfacff", "background": "#0c0615"},
+    {"id": "ember", "name": "Ember", "description": "Red-orange signal", "accent": "#ff9069", "background": "#130805"},
+    {"id": "mono", "name": "Mono", "description": "Precision monochrome", "accent": "#e4e8f0", "background": "#080a0c"},
+)
+APP_SLUGS = tuple(app.slug for app in APPS)
 
 
 @dataclass(frozen=True)
@@ -170,6 +69,35 @@ class Settings:
     title: str = "YOUR TV"
     message: str = "Make it yours."
     theme: str = "matrix"
+    apps: tuple[str, ...] = APP_SLUGS
+
+
+def validate_settings(data: dict) -> Settings:
+    if not isinstance(data, dict):
+        raise ValueError("Config must be a JSON object.")
+    unknown = set(data) - {"title", "message", "theme", "apps"}
+    if unknown:
+        raise ValueError("Unexpected config keys.")
+    title = data.get("title", "YOUR TV")
+    message = data.get("message", "Make it yours.")
+    theme = data.get("theme", "matrix")
+    apps = data.get("apps", list(APP_SLUGS))
+    if not isinstance(title, str) or not 1 <= len(title.strip()) <= 32:
+        raise ValueError("Title must contain 1–32 characters.")
+    if not isinstance(message, str) or not 1 <= len(message.strip()) <= 180:
+        raise ValueError("Message must contain 1–180 characters.")
+    if theme not in THEMES:
+        raise ValueError("Unknown theme.")
+    if not isinstance(apps, (list, tuple)) or len(apps) > len(APP_SLUGS):
+        raise ValueError("Apps must be a list of known app names.")
+    if any(not isinstance(a, str) or a not in APP_SLUGS for a in apps):
+        raise ValueError("Unknown app slug.")
+    if len(set(apps)) != len(apps):
+        raise ValueError("App shortcuts must not contain duplicates.")
+    # Always preserve an escape route to stock VIZIO Home.
+    if "vizio" not in apps:
+        apps = list(apps) + ["vizio"]
+    return Settings(title.strip(), message.strip(), theme, tuple(apps))
 
 
 def read_settings(args) -> Settings:
@@ -178,19 +106,39 @@ def read_settings(args) -> Settings:
         data = json.loads(Path(args.config).read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise ValueError("Config must be a JSON object.")
-        unknown = set(data) - {"title", "message", "theme"}
-        if unknown:
-            raise ValueError("Unexpected config keys: " + ", ".join(sorted(unknown)))
-    title = args.title if args.title is not None else data.get("title", "YOUR TV")
-    message = args.message if args.message is not None else data.get("message", "Make it yours.")
-    theme = args.theme if args.theme is not None else data.get("theme", "matrix")
-    if not isinstance(title, str) or not 1 <= len(title.strip()) <= 32:
-        raise ValueError("Title must contain 1–32 characters.")
-    if not isinstance(message, str) or not 1 <= len(message.strip()) <= 180:
-        raise ValueError("Message must contain 1–180 characters.")
-    if theme not in THEMES:
-        raise ValueError("Unknown theme.")
-    return Settings(title.strip(), message.strip(), theme)
+    for key in ("title", "message", "theme"):
+        value = getattr(args, key)
+        if value is not None:
+            data[key] = value
+    return validate_settings(data)
+
+
+class StudioState:
+    """Session-only, validated design changes. Never writes user settings to disk."""
+    def __init__(self, settings: Settings):
+        self._settings = settings
+        self._lock = threading.Lock()
+
+    def get(self) -> Settings:
+        with self._lock:
+            return self._settings
+
+    def update(self, data: dict) -> Settings:
+        settings = validate_settings(data)
+        with self._lock:
+            self._settings = settings
+        return settings
+
+    def payload(self, preview: bool) -> dict:
+        return {
+            "version": __version__,
+            "preview": preview,
+            "settings": asdict(self.get()),
+            "themes": THEME_GALLERY,
+            "apps": [{"id": a.slug, "label": a.label, "mark": a.mark, "accent": a.accent} for a in APPS],
+            "inputs": INPUTS,
+            "keys": list(REMOTE_KEYS),
+        }
 
 
 def render_page(settings: Settings, preview: bool) -> bytes:
@@ -200,7 +148,9 @@ def render_page(settings: Settings, preview: bool) -> bytes:
     max_line = max(len(heading), len(subheading) + 1)
     title_size = min(7.45, 44 / max(6, max_line))
     tiles = []
-    for a in APPS:
+    app_index = {a.slug: a for a in APPS}
+    for slug in settings.apps:
+        a = app_index[slug]
         tiles.append(f'<button class="tile" data-action="{html.escape(a.slug)}" style="--accent:{a.accent}" aria-label="{html.escape(a.label)}"><span class="mark" aria-hidden="true">{html.escape(a.mark)}</span><span class="name">{html.escape(a.label)}</span></button>')
     replacements = {
         "__TILES__": "\n".join(tiles),
@@ -211,6 +161,7 @@ def render_page(settings: Settings, preview: bool) -> bytes:
         "__TITLE_SIZE__": f"{title_size:.2f}",
         "__THEME__": html.escape(settings.theme),
         "__MESSAGE__": html.escape(settings.message),
+        "__DEMO__": "true" if preview else "false",
     }
     # Single substitution pass, so text input cannot inject another replacement marker.
     page = (WEB / "index.html").read_text(encoding="utf-8")
@@ -241,22 +192,66 @@ class Bridge:
                 self.client.launch(app.namespace, app.app_id, app.message)
             else:
                 self.client.switch_input(action)
-        return f"{label}: TV accepted request. If it does not open, press the physical Home button."
+        return f"{label}: TV accepted request. Confirm the result on the physical screen."
+
+    def remote(self, key: str) -> str:
+        if key not in REMOTE_KEYS:
+            raise ValueError("Unknown remote key.")
+        label = key.replace("_", " ").title()
+        if self.client is None:
+            return f"Preview: {label} remote key simulated."
+        with self.lock:
+            self.client.send_key(key)
+        return f"{label}: key request accepted. Behavior depends on firmware."
+
+    def diagnostics(self) -> dict:
+        if self.client is None:
+            return {"mode": "preview", "version": __version__, "api_reachable": None,
+                    "device": None, "power": "not connected", "note": "Preview never contacts a TV."}
+        return diagnose_client(self.client, self.lock)
+
+
+def diagnose_client(client: TvClient, lock=None) -> dict:
+    """Privacy-filtered, read-only diagnostic result. No raw responses or exception URLs."""
+    lock = lock or threading.Lock()
+    report = {"mode": "local TV", "version": __version__, "api_port": client.port,
+              "api_reachable": False, "device": None, "power": "not checked"}
+    with lock:
+        try:
+            report["device"] = client.report()
+            report["api_reachable"] = True
+        except (ValueError, KeyError, TypeError, OSError, RuntimeError, urllib.error.URLError):
+            report["note"] = "Device information unavailable; check TV power, IP and API port."
+            return report
+        if client.token:
+            try:
+                report["power"] = client.power_state()
+            except (ValueError, KeyError, TypeError, OSError, RuntimeError, urllib.error.URLError):
+                report["power"] = "unavailable"
+        else:
+            report["note"] = "Pairing not required for this report; authenticated controls were not tested."
+    return report
 
 
 def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[str], origin: str):
-    page = render_page(settings, bridge.client is None)
-    assets = {
-        base: (page, "text/html; charset=utf-8"),
+    studio = StudioState(settings)
+    expected_host = urlsplit(origin).netloc
+    host_ip = urlsplit(origin).hostname
+    public_assets = {
         base + "style.css": ((WEB / "style.css").read_bytes(), "text/css; charset=utf-8"),
         base + "app.js": ((WEB / "app.js").read_bytes(), "text/javascript; charset=utf-8"),
     }
-    expected_host = urlsplit(origin).netloc
+    studio_assets = {
+        base + "studio": ((WEB / "studio.html").read_bytes(), "text/html; charset=utf-8"),
+        base + "studio.css": ((WEB / "studio.css").read_bytes(), "text/css; charset=utf-8"),
+        base + "studio.js": ((WEB / "studio.js").read_bytes(), "text/javascript; charset=utf-8"),
+    }
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.0"
         def log_message(self, fmt, *args):
-            pass  # URL includes a random session capability; avoid logging it.
+            pass  # Never log the random session URL or credentials.
+
         def send_data(self, code, data, mime):
             self.send_response(code)
             self.send_header("Content-Type", mime)
@@ -264,24 +259,49 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
             self.end_headers()
             try:
                 self.wfile.write(data)
             except (BrokenPipeError, ConnectionResetError):
                 pass
+
         def reply(self, code, ok, message):
-            self.send_data(code, json.dumps({"ok": ok, "message": message}).encode(), "application/json")
+            self.json_response(code, {"ok": ok, "message": message})
+
+        def json_response(self, code, result):
+            self.send_data(code, json.dumps(result).encode(), "application/json")
+
         def authorized(self):
             return self.client_address[0] in allowed and self.headers.get("Host") == expected_host
+
+        def studio_authorized(self):
+            return self.authorized() and self.client_address[0] == host_ip
+
         def do_GET(self):
-            asset = assets.get(urlsplit(self.path).path)
-            if self.authorized() and asset:
-                self.send_data(200, *asset)
+            path = urlsplit(self.path).path
+            if not self.authorized():
+                self.send_data(404, b"Not found", "text/plain")
+                return
+            if path == base:
+                self.send_data(200, render_page(studio.get(), bridge.client is None), "text/html; charset=utf-8")
+            elif path in public_assets:
+                self.send_data(200, *public_assets[path])
+            elif self.studio_authorized() and path == base + "preview":
+                self.send_data(200, render_page(studio.get(), True), "text/html; charset=utf-8")
+            elif self.studio_authorized() and path == base + "studio/state":
+                self.json_response(200, studio.payload(bridge.client is None))
+            elif self.studio_authorized() and path in studio_assets:
+                self.send_data(200, *studio_assets[path])
             else:
                 self.send_data(404, b"Not found", "text/plain")
+
         def do_POST(self):
-            if not self.authorized() or urlsplit(self.path).path != base + "action":
+            path = urlsplit(self.path).path
+            allowed_host_paths = {base + "preview-action", base + "studio/config", base + "studio/action",
+                                  base + "studio/diagnostics", base + "studio/relaunch"}
+            if not self.authorized() or (path != base + "action" and
+                    not (self.studio_authorized() and path in allowed_host_paths)):
                 self.reply(404, False, "Not found.")
                 return
             supplied_origin = self.headers.get("Origin")
@@ -292,15 +312,33 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
                 if self.headers.get_content_type() != "application/json":
                     raise ValueError("Expected JSON.")
                 size = int(self.headers.get("Content-Length", "0"))
-                if not 1 <= size <= 200:
+                limit = 8192 if path == base + "studio/config" else 256
+                if not 1 <= size <= limit:
                     raise ValueError("Invalid request size.")
                 data = json.loads(self.rfile.read(size))
-                action = data.get("action")
-                if not isinstance(action, str):
-                    raise ValueError("Invalid action.")
-                self.reply(200, True, bridge.action(action))
-            except (ValueError, AttributeError, KeyError):
-                self.reply(400, False, "Unknown action or unsupported TV response.")
+                if not isinstance(data, dict):
+                    raise ValueError("Expected object.")
+                if path == base + "studio/config":
+                    updated = studio.update(data)
+                    self.json_response(200, {"ok": True, "message": "Design applied to this session.", "settings": asdict(updated)})
+                elif path == base + "studio/diagnostics":
+                    self.json_response(200, {"ok": True, "report": bridge.diagnostics()})
+                elif path == base + "studio/relaunch":
+                    bridge.launch_home(origin + base)
+                    self.reply(200, True, "Preview refreshed." if bridge.client is None else "TV accepted launcher request. Confirm the screen.")
+                else:
+                    action = data.get("action")
+                    if not isinstance(action, str):
+                        raise ValueError("Invalid action.")
+                    if path == base + "preview-action":
+                        result = Bridge(None).action(action)
+                    elif path == base + "studio/action" and action.startswith("key:"):
+                        result = bridge.remote(action[4:])
+                    else:
+                        result = bridge.action(action)
+                    self.reply(200, True, result)
+            except (ValueError, AttributeError, KeyError, TypeError):
+                self.reply(400, False, "Invalid action or configuration.")
             except (RuntimeError, OSError, urllib.error.URLError):
                 self.reply(502, False, "TV request failed. Check the TV and try again.")
     return Handler
@@ -319,6 +357,7 @@ def main() -> int:
     parser.add_argument("--api-port", type=int, choices=(7345, 9000), default=7345)
     parser.add_argument("--preview", action="store_true", help="local browser demo; never contacts a TV")
     parser.add_argument("--inspect", action="store_true", help="read-only privacy-safe compatibility report")
+    parser.add_argument("--diagnose", action="store_true", help="read-only structured diagnostics; no pairing required")
     parser.add_argument("--config", help="local JSON containing title, message and theme")
     parser.add_argument("--title", help="custom heading; overrides config")
     parser.add_argument("--message", help="text for the message tile; overrides config")
@@ -327,8 +366,8 @@ def main() -> int:
     parser.add_argument("--no-launch", action="store_true", help="serve without launching automatically")
     parser.add_argument("--version", action="version", version=__version__)
     args = parser.parse_args()
-    if args.preview and args.inspect:
-        parser.error("Choose either --preview or --inspect.")
+    if sum((args.preview, args.inspect, args.diagnose)) > 1:
+        parser.error("Choose one of --preview, --inspect or --diagnose.")
     try:
         settings = read_settings(args)
         if args.preview:
@@ -343,6 +382,10 @@ def main() -> int:
             if args.inspect:
                 print(json.dumps(client.report(), indent=2))
                 return 0
+            if args.diagnose:
+                report = diagnose_client(client)
+                print(json.dumps(report, indent=2))
+                return 0 if report["api_reachable"] else 1
             if not client.token:
                 client.pair()
             bind = local_address(client.ip)
@@ -361,7 +404,8 @@ def main() -> int:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     print(f"\nVizioForge {__version__} — {settings.title}", flush=True)
-    print("Local preview:", url, flush=True)
+    print("Forge Studio (host browser):", url + "studio", flush=True)
+    print("TV launcher:", url, flush=True)
     print("Preview only. No TV contact." if client is None else "Keep this host awake, on the same LAN, and do not expose this URL.", flush=True)
 
     def launch():

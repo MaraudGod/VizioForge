@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>VizioForge Studio</title>
+<link rel="stylesheet" href="studio.css">
+</head>
+<body>
+<header class="bar">
+  <a class="identity" href="studio"><span class="forge-mark" aria-hidden="true">VF</span><span>VIZIO<span class="green">FORGE</span><small>STUDIO</small></span></a>
+  <span class="session" id="session">Connecting…</span>
+  <button id="launch" class="primary" type="button" disabled>Launch on TV <span aria-hidden="true">↗</span></button>
+</header>
+<div class="shell">
+<nav class="nav" aria-label="Forge tools">
+  <button class="navbtn active" data-panel="design" type="button" aria-pressed="true"><span class="navicon">◈</span>Design</button>
+  <button class="navbtn" data-panel="remote" type="button" aria-pressed="false"><span class="navicon">⌘</span>Remote</button>
+  <button class="navbtn" data-panel="diagnostics" type="button" aria-pressed="false"><span class="navicon">⌁</span>Diagnostics</button>
+</nav>
+<main>
+<section id="design" class="panel">
+  <div class="heading"><div><h1>Forge your home.</h1><p>Build a custom home screen, then launch it directly on your TV.</p></div><div class="actions"><button id="import" type="button">Import JSON</button><button id="export" type="button">Export design ↓</button><input id="file" type="file" accept=".json,application/json" hidden></div></div>
+  <div class="design-grid">
+    <div class="card settings-card">
+      <h2>Identity</h2>
+      <label for="title">Home screen title</label><input id="title" maxlength="32" autocomplete="off" placeholder="YOUR TV">
+      <label for="message">Message tile</label><textarea id="message" maxlength="180" rows="3" placeholder="Make it yours."></textarea>
+      <h2 class="spaced">Theme gallery</h2>
+      <div class="themes" id="themes"></div>
+      <div class="actions editor-actions"><button type="button" id="apply" class="primary" disabled>Apply to preview</button><button type="button" id="reset">Reset changes</button></div>
+    </div>
+    <div class="preview-column">
+      <div class="card preview-card">
+        <div class="preview-header"><h2>Live preview</h2><span class="dot-label">SIMULATED CONTROLS</span></div>
+        <div class="screen"><iframe title="Interactive preview of your TV home screen" id="preview" src="preview"></iframe></div>
+      </div>
+      <div class="card apps-card">
+        <div class="preview-header"><h2>App lineup</h2><span id="appCount" class="muted"></span></div>
+        <p class="compact">Toggle or reorder shortcuts. VIZIO Home is always available.</p>
+        <div id="appList" class="app-list"></div>
+      </div>
+    </div>
+  </div>
+</section>
+<section id="remote" class="panel" hidden>
+  <div class="heading"><div><h1>Forge Remote.</h1><p>Control the paired TV from this computer. Remote mappings vary by firmware.</p></div></div>
+  <div class="remote-grid">
+    <div class="card remote-card">
+      <h2>Navigation</h2>
+      <div class="remote-top"><button data-key="back" type="button">↶ Back</button><button data-key="home" type="button">⌂ Stock Home</button></div>
+      <div class="dpad" aria-label="Direction pad"><button data-key="up" class="up" type="button" aria-label="Up">↑</button><button data-key="left" class="left" type="button" aria-label="Left">←</button><button data-key="ok" class="ok" type="button">OK</button><button data-key="right" class="right" type="button" aria-label="Right">→</button><button data-key="down" class="down" type="button" aria-label="Down">↓</button></div>
+      <div class="remote-top"><button data-key="volume_down" type="button">VOL −</button><button data-key="mute" type="button">Mute</button><button data-key="volume_up" type="button">VOL +</button></div>
+      <div class="remote-top"><button data-key="channel_down" type="button">CH −</button><button data-key="input" type="button">Input</button><button data-key="channel_up" type="button">CH +</button></div>
+    </div>
+    <div class="card remote-shortcuts">
+      <h2>Native app shortcuts</h2><div id="remoteApps" class="shortcut-grid"></div>
+      <h2 class="spaced">HDMI</h2><div id="remoteInputs" class="shortcut-grid"></div>
+      <button type="button" id="remoteLaunch" class="primary spaced">Return to custom home ↗</button>
+    </div>
+  </div>
+</section>
+<section id="diagnostics" class="panel" hidden>
+  <div class="heading"><div><h1>Forge Diagnostics.</h1><p>Check compatibility without exposing unique device identifiers or credentials.</p></div></div>
+  <div class="card diagnostic-card">
+    <div class="preview-header"><h2>Read-only device report</h2><button id="runReport" class="primary" type="button">Run diagnostics</button></div>
+    <div id="reportCards" class="report-grid"></div>
+    <pre id="report" aria-label="Sanitized diagnostic report">Run diagnostics to see the filtered report.</pre>
+    <button type="button" id="downloadReport" disabled>Export sanitized report ↓</button>
+  </div>
+</section>
+<div id="status" class="status" role="status">Connecting to the local bridge…</div>
+</main>
+</div>
+<script src="studio.js" defer></script>
+</body>
+</html>

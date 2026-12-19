@@ -62,3 +62,16 @@ body[data-theme="amber"] .tile.focused,body[data-theme="ice"] .tile.focused,body
 #love h2{max-width:90vw;overflow-wrap:break-word}
 #love button{border-color:var(--edge);background:var(--surface)}
 .hero h1{font-size:var(--title-size,7.45vw)}
+
+body[data-theme="violet"]{--bg:#0c0615;--bright:#cfacff;--focus:#cfacff;--text:#f4eaff;--surface:#261637;--edge:#66458e}
+body[data-theme="ember"]{--bg:#130805;--bright:#ff9069;--focus:#ff9069;--text:#fff2ec;--surface:#321811;--edge:#77492e}
+body[data-theme="mono"]{--bg:#080a0c;--bright:#e4e8f0;--focus:#e4e8f0;--text:#f4f5f8;--surface:#1b2024;--edge:#4b5059}
+body:not([data-theme="matrix"]) .tile,body:not([data-theme="matrix"]) .quick{background:linear-gradient(145deg,var(--surface),var(--bg));border-color:var(--edge)}
+body:not([data-theme="matrix"]) .vignette{background:linear-gradient(90deg,var(--bg),transparent 115%),linear-gradient(0deg,var(--bg),transparent 40%)}
+body:not([data-theme="matrix"]) .hero h1{color:var(--text);text-shadow:none}
+body:not([data-theme="matrix"]) .hero h1 span{color:var(--bright)}
+body:not([data-theme="matrix"]) .tile.focused,body:not([data-theme="matrix"]) .quick.focused{box-shadow:0 0 0 .12vw var(--focus),0 0 1.5vw var(--focus);border-color:var(--focus)}
+body:not([data-theme="matrix"]) .brand,body:not([data-theme="matrix"]) .day,body:not([data-theme="matrix"]) .hero .sub,body:not([data-theme="matrix"]) .section-title,body:not([data-theme="matrix"]) footer,body:not([data-theme="matrix"]) .keys{color:var(--text);opacity:.8}
+body:not([data-theme="matrix"]) .section-title:after{background:linear-gradient(90deg,var(--edge),transparent)}
+body:not([data-theme="matrix"]) footer{border-color:var(--edge)}
+.tiles{grid-template-rows:none;grid-auto-rows:15.2vh}

@@ -1,0 +1,101 @@
+import io
+import json
+import unittest
+from email.message import Message
+from unittest.mock import Mock
+from pathlib import Path
+
+import launcher as l
+import forge_sdk as sdk
+
+
+class StudioTests(unittest.TestCase):
+    def setUp(self):
+        self.client=Mock()
+        self.client.port=7345
+        self.client.token="EXAMPLE_TEST_TOKEN"
+        self.bridge=l.Bridge(self.client)
+        self.factory=l.handler_factory(self.bridge,l.Settings(),"/test/",{"192.168.50.10","192.168.50.20"},"http://192.168.50.10:8080")
+
+    def handle(self,path,body=None,client="192.168.50.10",host="192.168.50.10:8080",origin=None):
+        h=object.__new__(self.factory)
+        h.path=path;h.client_address=(client,40000);h.headers=Message();h.headers["Host"]=host
+        if origin:h.headers["Origin"]=origin
+        if body is not None:
+            raw=json.dumps(body).encode();h.headers["Content-Type"]="application/json";h.headers["Content-Length"]=str(len(raw));h.rfile=io.BytesIO(raw)
+        h.send_data=Mock()
+        if body is None:h.do_GET()
+        else:h.do_POST()
+        return h.send_data.call_args.args
+
+    def test_studio_is_host_only(self):
+        for path in ("studio","studio/state","studio.css","studio.js","preview"):
+            self.assertEqual(self.handle("/test/"+path)[0],200)
+            self.assertEqual(self.handle("/test/"+path,client="192.168.50.20")[0],404)
+        self.assertEqual(self.handle("/test/studio/action",{"action":"key:up"},client="192.168.50.20")[0],404)
+        self.assertEqual(self.handle("/test/studio/config",{"title":"TV"},client="192.168.50.20")[0],404)
+        self.client.send_key.assert_not_called()
+
+    def test_config_changes_home_and_keeps_stock_home(self):
+        data={"title":"Cinema Room","message":"Hello","theme":"violet","apps":["youtube","netflix"]}
+        code,body,_=self.handle("/test/studio/config",data)
+        self.assertEqual(code,200)
+        updated=json.loads(body)["settings"]
+        self.assertEqual(updated["apps"],["youtube","netflix","vizio"])
+        page=self.handle("/test/")[1].decode()
+        self.assertIn("CINEMA ROOM",page)
+        self.assertIn('data-theme="violet"',page)
+        self.assertLess(page.index('data-action="youtube"'),page.index('data-action="netflix"'))
+        self.assertNotIn('data-action="hulu"',page)
+        self.assertIn('data-action="vizio"',page)
+        self.client.launch.assert_not_called()
+
+    def test_preview_never_controls_real_tv(self):
+        demo=self.handle("/test/preview")[1].decode()
+        self.assertIn('data-demo="true"',demo)
+        self.assertIn('data-demo="false"',self.handle("/test/",client="192.168.50.20")[1].decode())
+        code,data,_=self.handle("/test/preview-action",{"action":"netflix"})
+        self.assertEqual(code,200);self.assertIn(b"Preview:",data)
+        self.client.launch.assert_not_called()
+        self.assertEqual(self.handle("/test/preview-action",{"action":"netflix"},client="192.168.50.20")[0],404)
+
+    def test_remote_and_relaunch_allowlists(self):
+        code,_,_=self.handle("/test/studio/action",{"action":"key:up"})
+        self.assertEqual(code,200);self.client.send_key.assert_called_once_with("up")
+        self.assertEqual(self.handle("/test/studio/action",{"action":"key:factory_reset"})[0],400)
+        self.assertEqual(self.handle("/test/action",{"action":"key:up"},client="192.168.50.20")[0],400)
+        self.assertEqual(self.handle("/test/studio/action",{"action":"key:up"},origin="http://malicious.invalid")[0],403)
+        self.handle("/test/studio/relaunch",{"url":"http://malicious.invalid"})
+        self.client.launch.assert_called_once_with(4,"17","http://192.168.50.10:8080/test/")
+
+    def test_invalid_config_rejected(self):
+        for data in ({"theme":"unknown"},{"apps":["fake"]},{"apps":["netflix","netflix"]},{"token":"test"},{"title":""}):
+            self.assertEqual(self.handle("/test/studio/config",data)[0],400)
+
+    def test_diagnostics_are_filtered_and_read_only(self):
+        self.client.report.return_value={"model":"EXAMPLE_MODEL","firmware":"demo"}
+        self.client.power_state.return_value="on"
+        code,data,_=self.handle("/test/studio/diagnostics",{})
+        self.assertEqual(code,200)
+        report=json.loads(data)["report"]
+        self.assertTrue(report["api_reachable"]);self.assertEqual(report["power"],"on")
+        self.assertNotIn("EXAMPLE_TEST_TOKEN",json.dumps(report))
+        self.client.launch.assert_not_called();self.client.send_key.assert_not_called()
+        self.assertFalse(l.Bridge(None).diagnostics()["device"])
+
+    def test_sdk_remote_key_payload(self):
+        c=sdk.TvClient("192.168.50.23")
+        c.request=Mock(return_value={})
+        c.send_key("up")
+        c.request.assert_called_once_with("/key_command/",{"KEYLIST":[{"CODESET":3,"CODE":8,"ACTION":"KEYPRESS"}]})
+        with self.assertRaises(ValueError):c.send_key("factory_reset")
+
+    def test_six_themes_and_studio_assets(self):
+        self.assertEqual(len(l.THEME_GALLERY),6)
+        for theme in l.THEMES:
+            self.assertIn('data-theme="'+theme+'"',l.render_page(l.Settings(theme=theme),True).decode())
+        self.assertEqual(self.handle("/test/studio")[0],200)
+        self.assertTrue((Path(l.WEB)/"studio.js").exists())
+
+if __name__=="__main__":
+    unittest.main()

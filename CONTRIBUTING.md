@@ -6,7 +6,7 @@ This project welcomes TV owners, beginners, firmware researchers, designers and 
 
 1. Read the [compatibility guide](docs/COMPATIBILITY.md) and [security policy](SECURITY.md).
 2. Fork the repository or use a local copy.
-3. Test the UI with `python3 launcher.py --preview`.
+3. Test Forge Studio with `python3 launcher.py --preview` and the printed Studio URL.
 4. Run `python3 -m unittest discover -s tests -v`.
 5. Submit one focused pull request with a short explanation, a privacy-safe test result and any documentation updates.
 
@@ -14,7 +14,7 @@ This project welcomes TV owners, beginners, firmware researchers, designers and 
 
 - Confirmed model and firmware compatibility, including failures.
 - Verified app IDs, input behavior and physical remote key events.
-- Accessible theme designs and support for older TV browser runtimes.
+- Original generic theme presets, accessible designs and support for older TV browser runtimes.
 - Better privacy filtering, local permission boundaries and test coverage.
 - Clear setup instructions for macOS, Linux and Windows.
 

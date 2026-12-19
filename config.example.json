@@ -1,5 +1,19 @@
 {
   "title": "YOUR TV",
   "theme": "matrix",
-  "message": "Make it yours."
+  "message": "Make it yours.",
+  "apps": [
+    "netflix",
+    "youtube",
+    "prime",
+    "hulu",
+    "disney",
+    "apple",
+    "max",
+    "paramount",
+    "peacock",
+    "plex",
+    "watchfree",
+    "vizio"
+  ]
 }

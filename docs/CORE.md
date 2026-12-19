@@ -116,3 +116,16 @@ Only use your actual LAN interface address, not a VPN-assigned tunnel IP. The ne
 ## Privacy and failures
 
 No credentials or local URLs are printed in background service logs. The browser never receives the paired token. Core refuses overly permissive or symlinked profile files and will not re-pair automatically. The persistent path is a secret on a trusted network, not a replacement for TLS. Never expose Core or the TV API to the internet. If a host address changes, restore the reserved address or use the explicit rebind command after verifying the physical interface. A TV firmware update may invalidate authentication or change app IDs; verify independently.
+
+
+## Forge Return (experimental)
+
+In Studio Design, enable **Return to Forge after leaving an app or website** and save. This independent opt-in requires a running Forge Core. It is disabled by default.
+
+- A successful native app or website launch through Forge arms a memory-only, one-shot ticket. A website ticket targets Forge Web; a native app ticket targets Forge Home.
+- Core first needs to observe the expected app identity, then two consecutive on/SmartCast/stock-Home samples and a final confirmation. An external site uses Conjure, whose app identity alone does not prove which URL rendered.
+- If the native app's Back button exits to stock Home, Forge can return automatically. If Back does nothing on an external site, press the physical Home button instead. The second Home press after a successful return is unarmed and normally reaches stock VIZIO Home. The VIZIO Home tile and Studio stock Home control also cancel the ticket.
+- A power transition, other input/app, sustained ambiguous state, network/API failure, replacement launch, actual Forge page arrival or eight-hour expiry cancels the ticket. No power command or firmware remapping is performed.
+- Forge cannot intercept physical key events outside its own page. This is state-based restoration, not a universal Back hook. Native app and website return behavior requires hardware validation. The host still needs to stay running.
+
+Disable the setting in Studio to restore ordinary exit behavior.

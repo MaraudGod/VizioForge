@@ -43,6 +43,54 @@ class StudioTests(unittest.TestCase):
         seen.assert_called_once_with()
         self.client.launch.assert_not_called()
 
+    def test_lineup_remove_and_legacy_migration(self):
+        data={"title":"Cinema","theme":"matrix","apps":["netflix","web-library"],"message":"old"}
+        migrated=l.validate_settings(data)
+        self.assertFalse(hasattr(migrated,"message"))
+        self.assertIn("web-library",migrated.apps)
+        self.assertIn("vizio",migrated.apps)
+        self.assertEqual(self.handle("/test/studio/config",{"apps":["netflix"]})[0],200)
+        page=self.handle("/test/")[1]
+        self.assertNotIn(b'data-action="web-library"',page)
+        self.assertNotIn(b'data-action="love"',page)
+        self.assertIn(b'data-action="vizio"',page)
+        self.assertEqual(self.handle("/test/studio/config",{"apps":["web-library","netflix"]})[0],200)
+        page=self.handle("/test/")[1]
+        self.assertLess(page.index(b'data-action="web-library"'),page.index(b'data-action="netflix"'))
+
+    def test_photo_validation_and_private_delivery(self):
+        import base64
+        # Minimal JPEG marker fixture exercising bounded dimensions; not a visual fixture.
+        marker=bytes.fromhex("ffd8ffc0000b080001000101011100ffd9")
+        photo=base64.b64encode(marker).decode()
+        self.assertEqual(self.handle("/test/studio/config",{"photo":photo,"motion":True})[0],200)
+        page=self.handle("/test/")[1]
+        self.assertIn(b'background.jpg?v=',page)
+        self.assertIn(b'data-motion="false"',page)
+        code,body,mime=self.handle("/test/background.jpg",client="192.168.50.20")
+        self.assertEqual((code,body,mime),(200,marker,"image/jpeg"))
+        self.assertEqual(self.handle("/test/background.jpg",client="192.168.50.30")[0],404)
+        self.assertEqual(self.handle("/test/studio/state",client="192.168.50.20")[0],404)
+        for bad in ("<script>","Zm9v","A"*480001,base64.b64encode(bytes.fromhex("ffd8ffc0000b08ffff000101011100ffd9")).decode()):
+            self.assertEqual(self.handle("/test/studio/config",{"photo":bad})[0],400)
+        self.assertEqual(self.handle("/test/studio/config",{"photo":""})[0],200)
+        self.assertEqual(self.handle("/test/background.jpg")[0],404)
+
+    def test_return_arms_only_real_launch_and_cancels_stock_home(self):
+        self.client.ip="192.168.50.20"
+        arm,cancel=Mock(),Mock()
+        self.factory=l.handler_factory(self.bridge,l.Settings(),"/test/",{"192.168.50.10","192.168.50.20"},"http://192.168.50.10:8080",external=arm,cancel_return=cancel)
+        self.assertEqual(self.handle("/test/studio/config",{"return_on_home":True,"websites":[{"id":"example","label":"Example","url":"https://example.com/"}]})[0],200)
+        self.handle("/test/preview-action",{"action":"netflix"})
+        arm.assert_not_called()
+        self.handle("/test/action",{"action":"netflix"},client=self.client.ip)
+        arm.assert_called_once_with((3,"1"),"http://192.168.50.10:8080/test/")
+        self.handle("/test/action",{"action":"web:example"},client=self.client.ip)
+        arm.assert_called_with((4,"17"),"http://192.168.50.10:8080/test/web")
+        self.handle("/test/action",{"action":"vizio"},client=self.client.ip)
+        self.assertEqual(arm.call_count,2)
+        self.assertEqual(cancel.call_count,3)
+
     def test_saved_web_library(self):
         self.client.ip = "192.168.50.20"
         departed, arrived = Mock(), Mock()
@@ -92,7 +140,7 @@ class StudioTests(unittest.TestCase):
         code,body,_=self.handle("/test/studio/config",data)
         self.assertEqual(code,200)
         updated=json.loads(body)["settings"]
-        self.assertEqual(updated["apps"],["youtube","netflix","vizio"])
+        self.assertEqual(updated["apps"],["youtube","netflix","web-library","vizio"])
         page=self.handle("/test/")[1].decode()
         self.assertIn("CINEMA ROOM",page)
         self.assertIn('data-theme="violet"',page)

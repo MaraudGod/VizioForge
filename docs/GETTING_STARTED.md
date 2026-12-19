@@ -24,7 +24,7 @@ The first successful launch displays the custom homepage. The app cards send fix
 
 ## 5. Customize
 
-Copy the example config to a new file named `config.local.json`. Edit the title, theme and message. The themes are `matrix`, `amber`, `ice`, `violet`, `ember` and `mono`. Launch with `--config config.local.json`.
+Copy the example config to a new file named `config.local.json`. Edit the title, theme and app lineup. The themes are `matrix`, `amber`, `ice`, `violet`, `ember` and `mono`. Launch with `--config config.local.json`.
 
 For a visual workflow, open the printed Forge Studio URL and edit your design, preview it, reorder app shortcuts, then launch the TV. See [Forge Studio](STUDIO.md). For more advanced design changes, edit `web/index.html`, `web/style.css` and `web/app.js`. The server reads these assets at startup; restart it after editing. Preview with `--preview`. Remember older TV browsers may not support cutting-edge CSS or JavaScript. Keep the page lightweight and use the directional remote focus behavior.
 

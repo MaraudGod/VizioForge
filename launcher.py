@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
+import hashlib
 import getpass
 import html
 import ipaddress
@@ -21,7 +24,7 @@ from urllib.parse import urlsplit
 
 from forge_sdk import TvClient, safe_report, local_tv_ip, INPUT_PATH, INPUTS, REMOTE_KEYS
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 WEB = Path(__file__).resolve().parent / "web"
 THEMES = ("matrix", "amber", "ice", "violet", "ember", "mono")
 
@@ -56,13 +59,57 @@ APPS = (
 
 THEME_GALLERY = (
     {"id": "matrix", "name": "Matrix", "description": "Green data rain", "accent": "#7affad", "background": "#020906"},
-    {"id": "amber", "name": "Amber", "description": "Retro terminal", "accent": "#ffca7b", "background": "#100900"},
-    {"id": "ice", "name": "Ice", "description": "Cold blue circuits", "accent": "#91d7ff", "background": "#02090f"},
-    {"id": "violet", "name": "Violet", "description": "Midnight ultraviolet", "accent": "#cfacff", "background": "#0c0615"},
-    {"id": "ember", "name": "Ember", "description": "Red-orange signal", "accent": "#ff9069", "background": "#130805"},
-    {"id": "mono", "name": "Mono", "description": "Precision monochrome", "accent": "#e4e8f0", "background": "#080a0c"},
+    {"id": "amber", "name": "Amber", "description": "Retro oscilloscope", "accent": "#ffca7b", "background": "#100900"},
+    {"id": "ice", "name": "Ice", "description": "Drifting crystal flurries", "accent": "#91d7ff", "background": "#02090f"},
+    {"id": "violet", "name": "Violet", "description": "Flowing neon aurora", "accent": "#cfacff", "background": "#0c0615"},
+    {"id": "ember", "name": "Ember", "description": "Floating fire sparks", "accent": "#ff9069", "background": "#130805"},
+    {"id": "mono", "name": "Mono", "description": "Orbiting geometric lines", "accent": "#e4e8f0", "background": "#080a0c"},
 )
-APP_SLUGS = tuple(app.slug for app in APPS)
+WEB_TILE = App("web-library", "Web Library", "WWW", "#7affad", 0, "")
+LINEUP = APPS + (WEB_TILE,)
+APP_SLUGS = tuple(app.slug for app in LINEUP)
+MAX_PHOTO_BASE64 = 480_000
+MAX_DESIGN_BYTES = 512_000
+
+
+def photo_bytes(value: str) -> bytes:
+    if not isinstance(value, str) or len(value) > MAX_PHOTO_BASE64:
+        raise ValueError("Background photo is too large.")
+    if not value:
+        return b""
+    try:
+        raw = base64.b64decode(value, validate=True)
+    except (ValueError, binascii.Error):
+        raise ValueError("Invalid background photo.") from None
+    if len(raw) < 4 or not raw.startswith(b"\xff\xd8\xff") or not raw.endswith(b"\xff\xd9"):
+        raise ValueError("Background photo must be JPEG.")
+    # Reject oversized decoded dimensions and non-image payloads before TV delivery.
+    pos = 2
+    while pos < len(raw) - 3:
+        if raw[pos] != 0xff:
+            break
+        pos += 1
+        while pos < len(raw) and raw[pos] == 0xff:
+            pos += 1
+        if pos + 3 > len(raw):
+            break
+        marker = raw[pos]
+        pos += 1
+        if marker in (0xd9, 0xda):
+            break
+        size = int.from_bytes(raw[pos:pos+2], "big")
+        if size < 2 or pos + size > len(raw):
+            break
+        if marker in (0xc0, 0xc1, 0xc2):
+            if size < 8 or raw[pos+2] != 8:
+                break
+            height = int.from_bytes(raw[pos+3:pos+5], "big")
+            width = int.from_bytes(raw[pos+5:pos+7], "big")
+            if 1 <= width <= 1280 and 1 <= height <= 720:
+                return raw
+            break
+        pos += size
+    raise ValueError("JPEG dimensions or structure are invalid.")
 
 
 @dataclass(frozen=True)
@@ -118,26 +165,25 @@ def validate_websites(raw) -> tuple[Website, ...]:
 @dataclass(frozen=True)
 class Settings:
     title: str = "YOUR TV"
-    message: str = "Make it yours."
     theme: str = "matrix"
     apps: tuple[str, ...] = APP_SLUGS
     websites: tuple[Website, ...] = ()
+    photo: str = ""
+    motion: bool = True
+    return_on_home: bool = False
 
 
 def validate_settings(data: dict) -> Settings:
     if not isinstance(data, dict):
         raise ValueError("Config must be a JSON object.")
-    unknown = set(data) - {"title", "message", "theme", "apps", "websites"}
+    unknown = set(data) - {"title", "message", "theme", "apps", "websites", "photo", "motion", "return_on_home"}
     if unknown:
         raise ValueError("Unexpected config keys.")
     title = data.get("title", "YOUR TV")
-    message = data.get("message", "Make it yours.")
     theme = data.get("theme", "matrix")
     apps = data.get("apps", list(APP_SLUGS))
     if not isinstance(title, str) or not 1 <= len(title.strip()) <= 32:
         raise ValueError("Title must contain 1–32 characters.")
-    if not isinstance(message, str) or not 1 <= len(message.strip()) <= 180:
-        raise ValueError("Message must contain 1–180 characters.")
     if theme not in THEMES:
         raise ValueError("Unknown theme.")
     if not isinstance(apps, (list, tuple)) or len(apps) > len(APP_SLUGS):
@@ -146,10 +192,18 @@ def validate_settings(data: dict) -> Settings:
         raise ValueError("Unknown app slug.")
     if len(set(apps)) != len(apps):
         raise ValueError("App shortcuts must not contain duplicates.")
+    # Older designs used a fixed Web Library button; migrate it into their lineup.
+    if "message" in data and "web-library" not in apps:
+        apps = list(apps) + ["web-library"]
     # Always preserve an escape route to stock VIZIO Home.
     if "vizio" not in apps:
         apps = list(apps) + ["vizio"]
-    return Settings(title.strip(), message.strip(), theme, tuple(apps), validate_websites(data.get("websites", [])))
+    photo = data.get("photo", "")
+    photo_bytes(photo)
+    motion, return_on_home = data.get("motion", True), data.get("return_on_home", False)
+    if type(motion) is not bool or type(return_on_home) is not bool:
+        raise ValueError("Invalid motion or return preference.")
+    return Settings(title.strip(), theme, tuple(apps), validate_websites(data.get("websites", [])), photo, motion, return_on_home)
 
 
 def read_settings(args) -> Settings:
@@ -158,7 +212,7 @@ def read_settings(args) -> Settings:
         data = json.loads(Path(args.config).read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise ValueError("Config must be a JSON object.")
-    for key in ("title", "message", "theme"):
+    for key in ("title", "theme"):
         value = getattr(args, key)
         if value is not None:
             data[key] = value
@@ -191,7 +245,7 @@ class StudioState:
             "persistent": self._save is not None,
             "settings": asdict(self.get()),
             "themes": THEME_GALLERY,
-            "apps": [{"id": a.slug, "label": a.label, "mark": a.mark, "accent": a.accent} for a in APPS],
+            "apps": [{"id": a.slug, "label": a.label, "mark": a.mark, "accent": a.accent} for a in LINEUP],
             "inputs": INPUTS,
             "keys": list(REMOTE_KEYS),
         }
@@ -204,10 +258,11 @@ def render_page(settings: Settings, preview: bool, resume=False, web_library=Fal
     max_line = max(len(heading), len(subheading) + 1)
     title_size = min(7.45, 44 / max(6, max_line))
     tiles = []
-    app_index = {a.slug: a for a in APPS}
+    app_index = {a.slug: a for a in LINEUP}
     for slug in settings.apps:
         a = app_index[slug]
-        tiles.append(f'<button class="tile" data-action="{html.escape(a.slug)}" style="--accent:{a.accent}" aria-label="{html.escape(a.label)}"><span class="mark" aria-hidden="true">{html.escape(a.mark)}</span><span class="name">{html.escape(a.label)}</span></button>')
+        accent = "var(--bright)" if slug == "web-library" else a.accent
+        tiles.append(f'<button class="tile" data-action="{html.escape(a.slug)}" style="--accent:{accent}" aria-label="{html.escape(a.label)}"><span class="mark" aria-hidden="true">{html.escape(a.mark)}</span><span class="name">{html.escape(a.label)}</span></button>')
     if web_library:
         heading, subheading, title_size = "FORGE", "WEB", 7.45
         tiles = [f'<button class="tile" data-action="web:{html.escape(site.id)}" style="--accent:var(--bright)" aria-label="{html.escape(site.label)}"><span class="mark" aria-hidden="true">WWW</span><span class="name">{html.escape(site.label)}</span></button>' for site in settings.websites]
@@ -215,7 +270,7 @@ def render_page(settings: Settings, preview: bool, resume=False, web_library=Fal
             tiles = ['<p class="web-empty">No bookmarks yet. Add websites in Forge Studio.</p>']
         quick = '<button class="quick" data-action="return-forge"><span class="qicon">←</span><span>Forge Home</span></button><button class="quick" data-action="vizio"><span class="qicon">V</span><span>VIZIO Home</span></button>'
     else:
-        quick = '<button class="quick" data-action="hdmi1"><span class="qicon">01</span><span>HDMI 1</span></button><button class="quick" data-action="hdmi2"><span class="qicon">02</span><span>HDMI 2</span></button><button class="quick" data-action="hdmi3"><span class="qicon">03</span><span>HDMI 3</span></button><button class="quick" data-action="web-library"><span class="qicon">WEB</span><span>Web Library</span></button><button class="quick" data-action="love"><span class="qicon">◆</span><span>Message</span></button>'
+        quick = '<button class="quick" data-action="hdmi1"><span class="qicon">01</span><span>HDMI 1</span></button><button class="quick" data-action="hdmi2"><span class="qicon">02</span><span>HDMI 2</span></button><button class="quick" data-action="hdmi3"><span class="qicon">03</span><span>HDMI 3</span></button>'
     replacements = {
         "__TILES__": "\n".join(tiles),
         "__QUICK__": quick,
@@ -228,7 +283,11 @@ def render_page(settings: Settings, preview: bool, resume=False, web_library=Fal
         "__SUBHEADING__": html.escape(subheading + "." if subheading else ""),
         "__TITLE_SIZE__": f"{title_size:.2f}",
         "__THEME__": html.escape(settings.theme),
-        "__MESSAGE__": html.escape(settings.message),
+        "__PHOTO__": ('<img id="wallpaper" src="background.jpg?v=' + hashlib.sha256(settings.photo.encode()).hexdigest()[:12] + '" alt="">' if settings.photo else ""),
+        "__MOTION__": "true" if settings.motion and not settings.photo else "false",
+        "__WIDE__": "true" if not web_library and len(settings.apps) > 12 else "false",
+        "__KEYS__": "← ↑ ↓ → NAVIGATE · OK SELECT · BACK FORGE" if web_library else "← ↑ ↓ → NAVIGATE · OK SELECT · HOME VIZIO",
+        "__STATUS__": "Choose a website. Back returns to Forge." if web_library else "Select an app or input.",
         "__DEMO__": "true" if preview else "false",
         "__RESUME__": "true" if resume and not preview else "false",
     }
@@ -310,7 +369,7 @@ def diagnose_client(client: TvClient, lock=None) -> dict:
     return report
 
 
-def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[str], origin: str, state=None, presence=None, departure=None, arrival=None):
+def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[str], origin: str, state=None, presence=None, departure=None, arrival=None, external=None, cancel_return=None):
     studio = state if state is not None else StudioState(settings)
     expected_host = urlsplit(origin).netloc
     host_ip = urlsplit(origin).hostname
@@ -364,6 +423,9 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
                 if arrival is not None and bridge.client is not None and self.client_address[0] == bridge.client.ip:
                     arrival()
                 self.send_data(200, render_page(studio.get(), bridge.client is None, presence is not None, path.endswith("/web")), "text/html; charset=utf-8")
+            elif path == base + "background.jpg":
+                image = photo_bytes(studio.get().photo)
+                self.send_data(200 if image else 404, image or b"Not found", "image/jpeg" if image else "text/plain")
             elif path in public_assets:
                 self.send_data(200, *public_assets[path])
             elif self.studio_authorized() and path in (base + "preview", base + "preview-web"):
@@ -393,7 +455,7 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
                 if self.headers.get_content_type() != "application/json":
                     raise ValueError("Expected JSON.")
                 size = int(self.headers.get("Content-Length", "0"))
-                limit = 8192 if path == base + "studio/config" else 256
+                limit = MAX_DESIGN_BYTES if path == base + "studio/config" else 256
                 if not 1 <= size <= limit:
                     raise ValueError("Invalid request size.")
                 data = json.loads(self.rfile.read(size))
@@ -406,10 +468,14 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
                     self.reply(200, True, "OK")
                 elif path == base + "studio/config":
                     updated = studio.update(data)
+                    if not updated.return_on_home and cancel_return is not None:
+                        cancel_return()
                     self.json_response(200, {"ok": True, "message": "Design saved to the private Core profile." if studio._save is not None else "Design applied to this session.", "settings": asdict(updated)})
                 elif path == base + "studio/diagnostics":
                     self.json_response(200, {"ok": True, "report": bridge.diagnostics()})
                 elif path == base + "studio/relaunch":
+                    if cancel_return is not None:
+                        cancel_return()
                     bridge.launch_home(origin + base)
                     self.reply(200, True, "Preview refreshed." if bridge.client is None else "TV accepted launcher request. Confirm the screen.")
                 else:
@@ -424,15 +490,26 @@ def handler_factory(bridge: Bridge, settings: Settings, base: str, allowed: set[
                             raise ValueError("Unknown website bookmark.")
                         if not simulated and departure is not None:
                             departure()
+                        if not simulated and cancel_return is not None:
+                            cancel_return()
                         result = selected.web_launch(site)
+                        if not simulated and external is not None and studio.get().return_on_home:
+                            external((4, "17"), origin + base + "web")
                     elif path == base + "studio/action" and action.startswith("key:"):
                         if action == "key:home" and departure is not None:
                             departure()
+                        if action in ("key:home", "key:input") and cancel_return is not None:
+                            cancel_return()
                         result = bridge.remote(action[4:])
                     else:
                         if not simulated and departure is not None and (action in bridge.apps or action in INPUTS):
                             departure()
+                        if not simulated and cancel_return is not None and (action in bridge.apps or action in INPUTS):
+                            cancel_return()
                         result = selected.action(action)
+                        if not simulated and external is not None and studio.get().return_on_home and action in bridge.apps and action != "vizio":
+                            app = bridge.apps[action]
+                            external((app.namespace, app.app_id), origin + base)
                     self.reply(200, True, result)
             except (ValueError, AttributeError, KeyError, TypeError):
                 self.reply(400, False, "Invalid action or configuration.")
@@ -455,9 +532,9 @@ def main() -> int:
     parser.add_argument("--preview", action="store_true", help="local browser demo; never contacts a TV")
     parser.add_argument("--inspect", action="store_true", help="read-only privacy-safe compatibility report")
     parser.add_argument("--diagnose", action="store_true", help="read-only structured diagnostics; no pairing required")
-    parser.add_argument("--config", help="local JSON containing title, message and theme")
+    parser.add_argument("--config", help="local JSON containing a launcher design")
     parser.add_argument("--title", help="custom heading; overrides config")
-    parser.add_argument("--message", help="text for the message tile; overrides config")
+    parser.add_argument("--message", help=argparse.SUPPRESS)  # legacy option ignored
     parser.add_argument("--theme", choices=THEMES, help="theme; overrides config")
     parser.add_argument("--port", type=int, default=0, help="local server port; zero selects an unused port")
     parser.add_argument("--no-launch", action="store_true", help="serve without launching automatically")

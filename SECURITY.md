@@ -23,3 +23,5 @@ Please use GitHub's private vulnerability-reporting feature if enabled. If it is
 Do not test attacks against televisions or networks you do not own or administer. This repository does not distribute exploit payloads or proprietary firmware.
 
 Forge Web stores user-chosen HTTPS bookmarks privately. The bridge launches only saved bookmark IDs and does not retrieve external content. Domain validation is not DNS or redirect verification. External sites run in the TV runtime and are untrusted; never put pairing tokens, personal access links or secrets into bookmarks or share exported designs without review.
+
+Photo backgrounds are decoded, downsized and JPEG-encoded by the owner’s Studio browser; the bounded JPEG payload is stored in the private Core profile and served only to the authorized host/TV session. Photos are omitted from design exports and should not be committed. Forge Return is opt-in, RAM-only and does not intercept remote events or issue power commands.

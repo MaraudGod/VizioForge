@@ -8,16 +8,18 @@ Run `python3 launcher.py --preview` to try Studio without hardware, or run `pyth
 
 ## Design controls
 
-- **Identity:** change the large home-screen title and the message tile.
-- **Theme gallery:** choose one of six original neon/terminal-inspired palettes.
-- **App lineup:** check or uncheck app shortcuts and move them earlier or later. The stock VIZIO Home shortcut is always kept.
+- **Identity:** change the large home-screen title. The legacy message tile was removed.
+- **Theme gallery:** choose one of six distinct animations; Matrix rain, Amber oscilloscope, Ice crystals, Violet aurora, Ember sparks and Mono geometric orbits.
+- **App lineup:** remove a shortcut with ×, restore it from Available shortcuts with +, and reorder it. Web Library is a movable tile. The stock VIZIO Home shortcut is always kept.
+- **Background:** upload a JPEG, PNG or WebP under 15 MB. Studio decodes and resizes it locally to fit 1280×720, converts it to JPEG (up to 360 KB), and strips original metadata via canvas. The private Core profile retains it; the TV receives it over the authorized LAN session. Remove it to restore animation.
+- **Navigation:** opt in to Forge Return on Core; see [limitations](CORE.md#forge-return-experimental).
 - **Apply to preview:** validate and store the design for the current session; the preview is the actual launcher rendered in a frame, with simulated actions.
 - **Launch on TV:** apply the design and explicitly send the local launcher URL to the paired TV. In preview mode this button only simulates the launch.
-- **Export design:** download JSON containing only your title, message, theme and app slugs. This does not include IPs, pairing identity or credentials.
+- **Export design:** download JSON with your design and website bookmarks, without the private photo or automatic-return preference. Review your title and URLs before sharing. Pairing identity, credentials and LAN addresses are excluded.
 - **Import JSON:** choose a previously saved design and apply it when ready.
 - **Reset changes:** restore the most recently applied session design.
 
-The interactive launcher does not write your design to disk automatically. With [Forge Core](CORE.md), applied designs are saved to the private Core profile and restored on restart. For the interactive launcher, save a local export if you want to reuse it with `--config`. Do not publish personal names, messages or screenshots in theme contributions.
+The interactive launcher does not write your design to disk automatically. With [Forge Core](CORE.md), applied designs are saved to the private Core profile and restored on restart. For the interactive launcher, save a local export if you want to reuse it with `--config`; photo uploads are omitted from exports and need to be reselected. Older designs with a message field are migrated; the message is discarded and Web Library is inserted if absent. Do not publish personal names, URLs, photos or screenshots in theme contributions.
 
 ## Preview safety
 

@@ -26,7 +26,14 @@
     <div class="card settings-card">
       <h2>Identity</h2>
       <label for="title">Home screen title</label><input id="title" maxlength="32" autocomplete="off" placeholder="YOUR TV">
-      <label for="message">Message tile</label><textarea id="message" maxlength="180" rows="3" placeholder="Make it yours."></textarea>
+      <h2 class="spaced">Background</h2>
+      <div class="background-preview" id="photoPreview" hidden><img id="photoThumb" alt="Selected background"></div>
+      <div class="actions editor-actions"><button id="choosePhoto" type="button">Upload photo</button><button id="removePhoto" type="button" hidden>Remove photo</button><input id="photoFile" type="file" accept="image/jpeg,image/png,image/webp" hidden></div>
+      <p class="compact">Photos override the animated background and stay on this host. JPEG, PNG or WebP; resized for the TV.</p>
+      <label class="check-line"><input id="motion" type="checkbox"> Animate theme background</label>
+      <h2 class="spaced">Navigation</h2>
+      <label class="check-line"><input id="returnHome" type="checkbox"> Return to Forge after leaving an app or website (experimental)</label>
+      <p class="compact" id="returnHint">When the TV exits a Forge-launched destination to VIZIO Home, attempt a one-time return to Forge. If Back does not exit, press Home. Core must be running.</p>
       <h2 class="spaced">Theme gallery</h2>
       <div class="themes" id="themes"></div>
       <div class="actions editor-actions"><button type="button" id="apply" class="primary" disabled>Apply to preview</button><button type="button" id="reset">Reset changes</button></div>
@@ -38,8 +45,8 @@
       </div>
       <div class="card apps-card">
         <div class="preview-header"><h2>App lineup</h2><span id="appCount" class="muted"></span></div>
-        <p class="compact">Toggle or reorder shortcuts. VIZIO Home is always available.</p>
-        <div id="appList" class="app-list"></div>
+        <p class="compact">Remove or reorder shortcuts. Add any hidden shortcut back below. VIZIO Home is always available.</p>
+        <div id="appList" class="app-list"></div><h2 class="spaced" id="availableHeading" hidden>Available shortcuts</h2><div id="availableApps" class="app-list"></div>
       </div>
     </div>
   </div>
@@ -56,7 +63,7 @@
   <div class="card spaced">
     <div class="preview-header"><h2>Saved websites</h2><span class="muted" id="websiteCount"></span></div>
     <div id="siteList"></div>
-    <p class="compact">Save your changes, then choose Web Library on Forge Home. Use the physical Home button to exit a website and Launch on TV to return to Forge.</p>
+    <p class="compact">Save your changes, then choose Web Library on Forge Home. Back returns from the Web Library itself. After opening an external website, use physical Home to exit; enable the optional return setting in Design or click Launch on TV.</p>
   </div>
 </section>
 <section id="remote" class="panel" hidden>

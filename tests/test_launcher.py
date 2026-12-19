@@ -74,13 +74,13 @@ class OfflineTests(unittest.TestCase):
         self.assertEqual(second.args[1]["RESPONSE_VALUE"], "1234")
 
     def test_html_escapes_configuration(self):
-        page = l.render_page(l.Settings("<script>", "<img src=x>", "amber"), True).decode()
+        page = l.render_page(l.Settings("<script>", "amber"), True).decode()
         self.assertNotIn("<IMG SRC=X>", page)
         self.assertIn("&lt;SCRIPT&gt;", page)
-        self.assertIn("&lt;img src=x&gt;", page)
+        self.assertNotIn("data-action=\"love\"", page)
         self.assertIn('data-theme="amber"', page)
         self.assertIn("PREVIEW", page)
-        self.assertEqual(page.count('class="tile"'), len(l.APPS))
+        self.assertEqual(page.count('class="tile"'), len(l.LINEUP))
 
     def test_settings_validation(self):
         args = argparse.Namespace(config=None, title="Home Theater", message="Hello", theme="ice")

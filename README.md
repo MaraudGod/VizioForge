@@ -6,7 +6,7 @@
 
 **An open-source, local-first customization toolkit for compatible VIZIO SmartCast televisions.** Design a launcher, run it in your TV's own web runtime, control your native apps, and learn the protocol — without flashing firmware or installing a third-party TV OS.
 
-`Python 3.10+` · `Zero pip dependencies` · `MIT` · `v0.5.0`
+`Python 3.10+` · `Zero pip dependencies` · `MIT` · `v0.6.0`
 
 > Experimental community project. The original core prototype ran on a V555-G4. Studio, remote, themes, SDK and Forge Core are implemented and offline-tested. Manual Core launch, recovery, and one automatic Forge Resume power-cycle test were owner-confirmed on V555-G4. Other models, restoration modes and app-preservation scenarios need hardware validation. This is a network-hosted launcher, **not** a permanent Home-button replacement.
 
@@ -15,10 +15,11 @@
 | Tool | What it does |
 |---|---|
 | **Forge Core** | Always-on LAN host, persistent private pairing/design, optional experimental standby/reconnect/session restoration |
-| **Forge Studio** | Visual editor with an interactive, simulated TV preview; customize branding, themes, app lineup and message; import/export private JSON designs |
+| **Forge Studio** | Visual editor with an interactive, simulated TV preview; customize branding, animated themes, optional private photo and app lineup; import/export JSON designs |
+| **Forge Return** | Optional one-shot return to Forge when stock Home is observed after a Forge-launched app or site; no global remote key interception |
 | **Forge Home** | Native TV web-runtime launcher supporting the physical remote, streaming shortcuts and HDMI navigation |
 | **Forge Web** | Private, editable website bookmarks with remote-friendly tiles and direct HTTPS launches through the TV runtime ([guide](docs/WEB.md)) |
-| **Forge Themes** | Six data-rain palettes with [shareable presets](themes/): Matrix, Amber, Ice, Violet, Ember, Mono |
+| **Forge Themes** | Six distinct animated backgrounds with [shareable presets](themes/): Matrix, Amber, Ice, Violet, Ember, Mono |
 | **Forge Remote** | Host-browser D-pad, volume, mute, channels, stock Home, app and HDMI controls |
 | **Forge Diagnostics** | Read-only, privacy-filtered compatibility reporting; inspect before pairing |
 | **Forge SDK** | Importable, dependency-free Python client for documented local SmartCast operations |
@@ -60,9 +61,13 @@ python3 launcher.py --tv YOUR_TV_IP --diagnose
 - `--no-launch`: start the bridge/Studio without opening the launcher automatically.
 - `--api-port 9000`: try the documented older API port when appropriate.
 
+## Return to Forge with the remote
+
+Back from Forge's own Web Library returns to Forge Home. External apps and websites own their remote input; the local API does not expose the physical Back keystroke to Forge. Enable **Return to Forge after leaving an app or website** in Studio Design to opt in to Forge Return on Core. If Back exits to VIZIO Home, or you press physical Home after a confirmed Forge-launched app/site, Core attempts one return to the appropriate Forge screen. The next Home press can reach stock Home normally. This is experimental; hardware validation is needed. [Details](docs/CORE.md#forge-return-experimental).
+
 ## Forge Web: bring websites to your TV
 
-In Studio, choose **Web Library**, add a name and an HTTPS website address, then save and launch Forge Home. Select **Web Library** on the TV to see up to 12 custom website shortcuts alongside the existing native-app experience. Start with `https://example.com/` to check rendering. Forge Web is a general-purpose bookmark launcher, not a web proxy, streaming service or DRM workaround; website playback and remote support vary by site, model and firmware. Use only resources you are authorized to access. [Full guide and compatibility notes](docs/WEB.md).
+In Studio, choose **Web Library**, add a name and an HTTPS website address, then save and launch Forge Home. Keep the movable **Web Library** tile enabled in the App lineup. Select it on the TV to see up to 12 custom website shortcuts alongside the existing native-app experience. Start with `https://example.com/` to check rendering. Forge Web is a general-purpose bookmark launcher, not a web proxy, streaming service or DRM workaround; website playback and remote support vary by site, model and firmware. Use only resources you are authorized to access. [Full guide and compatibility notes](docs/WEB.md).
 
 ## Always-on: Forge Core
 
@@ -137,7 +142,7 @@ GitHub Actions runs the offline tests. The project deliberately distinguishes si
 ## Roadmap
 
 - [x] PIN pairing and private local bridge
-- [x] TV home, six theme palettes and physical remote focus
+- [x] TV home, six distinct theme animations and physical remote focus
 - [x] Forge Studio, themed design import/export and app-order editing
 - [x] Host-only remote and filtered diagnostics
 - [x] Dependency-free Python SDK and public documentation

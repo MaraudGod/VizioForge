@@ -9,14 +9,14 @@ python3 launcher.py --tv YOUR_TV_IP --config themes/ember.json
 
 | Preset | Character |
 |---|---|
-| [Matrix](matrix.json) | Terminal green and charcoal |
-| [Amber](amber.json) | Warm retro terminal |
-| [Ice](ice.json) | Cold circuitry blue |
-| [Violet](violet.json) | Midnight ultraviolet |
-| [Ember](ember.json) | Red-orange signal |
-| [Mono](mono.json) | Precision grayscale |
+| [Matrix](matrix.json) | Falling green digital code |
+| [Amber](amber.json) | Moving amber oscilloscope |
+| [Ice](ice.json) | Drifting ice crystals |
+| [Violet](violet.json) | Flowing violet aurora |
+| [Ember](ember.json) | Rising fire sparks |
+| [Mono](mono.json) | Geometric orbits in grayscale |
 
-Every preset is JSON with a theme, title, message and optional ordered list of app slugs. VIZIO Home is automatically retained. Use Forge Studio to customize and export a new design. Keep the exported `*.local.json` file private if it contains names or personal messages.
+Every preset is JSON with a theme, title and optional ordered list of app slugs. VIZIO Home is automatically retained. Use Forge Studio to customize and export a new design. Keep the exported `*.local.json` file private if it contains names or personal website bookmarks.
 
 ## Contribute a preset
 

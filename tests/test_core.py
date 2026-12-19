@@ -16,6 +16,36 @@ class CoreTests(unittest.TestCase):
         return core.Profile("192.168.50.23", 7345, "192.168.50.24", 8745,
                             "x" * 32, "EXAMPLE_TEST_ONLY", Settings())
 
+    def test_return_one_shot_after_confirmed_destination(self):
+        tracker = core.ReturnTracker()
+        tracker.arm((4, "17"), "http://example.invalid/local/web")
+        ticket = tracker.snapshot()
+        self.assertFalse(tracker.observe(ticket, "on", "smartcast", core.STOCK_HOME))
+        self.assertFalse(tracker.observe(ticket, "on", "smartcast", (4, "17")))
+        self.assertFalse(tracker.observe(ticket, "on", "smartcast", core.STOCK_HOME))
+        self.assertTrue(tracker.observe(ticket, "on", "smartcast", core.STOCK_HOME))
+        self.assertEqual(tracker.consume(ticket), "http://example.invalid/local/web")
+        self.assertIsNone(tracker.consume(ticket))
+        self.assertIsNone(tracker.snapshot())
+
+    def test_return_cancels_on_power_input_app_or_new_action(self):
+        for power, inp, app in (("standby","unknown",None),("on","other",None),("on","smartcast",(2,"99"))):
+            tracker = core.ReturnTracker()
+            tracker.arm((3,"1"), "http://example.invalid/local/")
+            ticket = tracker.snapshot()
+            tracker.observe(ticket,"on","smartcast",(3,"1"))
+            self.assertFalse(tracker.observe(ticket,power,inp,app))
+            self.assertIsNone(tracker.snapshot())
+        tracker = core.ReturnTracker()
+        tracker.arm((4,"17"), "http://example.invalid/local/web")
+        old = tracker.snapshot()
+        tracker.arm((3,"1"), "http://example.invalid/local/")
+        tracker.cancel(old)
+        self.assertNotEqual(old,tracker.snapshot())
+        self.assertFalse(tracker.observe(old,"on","smartcast",core.STOCK_HOME))
+        tracker.cancel()
+        self.assertIsNone(tracker.snapshot())
+
     def test_web_bookmarks_round_trip_and_session_departure(self):
         from launcher import Website
         sample = self.sample()
@@ -48,7 +78,7 @@ class CoreTests(unittest.TestCase):
             self.assertEqual(path.parent.stat().st_mode & 0o777, 0o700)
             with self.assertRaises(FileExistsError):
                 core.save_profile(path, profile, new=True)
-            profile.design = Settings("Cinema", "Hello", "violet")
+            profile.design = Settings("Cinema", "violet")
             core.save_profile(path, profile)
             self.assertEqual(core.read_profile(path).design.title, "Cinema")
             self.assertEqual(core.read_profile(path).url, profile.url)

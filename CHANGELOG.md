@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0 — Forge Return and Studio refresh
+
+- Back navigation within Forge Web; optional bounded, one-shot stock-Home return after an observed Forge-launched app/site, without intercepting the physical remote. Hardware validation pending.
+- Remove legacy message tile; migrate older designs without losing saved bookmarks or pairing.
+- Shortcut remove/add controls and movable Web Library tile; stock VIZIO Home retained.
+- Six distinct lightweight canvas animations, reduced-motion support, motion toggle, and private locally resized photo wallpapers.
+- Avoid locking a threading event directly inside the Core signal handler for graceful shutdown.
+- New offline tests for return policy, profile migration, photo validation and access boundaries.
+
 ## 0.5.0 — Forge Web
 
 - Owner-configured HTTPS website bookmarks in Studio, a separate remote-friendly TV Web Library, and editable order.

@@ -1,7 +1,6 @@
 {
   "title": "YOUR TV",
   "theme": "matrix",
-  "message": "Make it yours.",
   "apps": [
     "netflix",
     "youtube",
@@ -14,7 +13,10 @@
     "peacock",
     "plex",
     "watchfree",
-    "vizio"
+    "vizio",
+    "web-library"
   ],
-  "websites": []
+  "websites": [],
+  "motion": true,
+  "return_on_home": false
 }

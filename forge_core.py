@@ -92,7 +92,7 @@ def read_profile(path: Path) -> Profile:
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "r", encoding="utf-8") as f:
         info = os.fstat(f.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077 or info.st_size > 16384:
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077 or info.st_size > 540_000:
             raise ValueError("Core profile must be an owner-only regular file (0600).")
         return parse_profile(json.load(f))
 
@@ -507,6 +507,96 @@ def watch_resume(bridge: Bridge, client: TvClient, presence: SessionPresence, ur
         stopped.wait(POLL_SECONDS)
 
 
+class ReturnTracker:
+    """One-shot, opt-in recovery only after a Forge-launched destination exits to stock Home."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.ticket = 0
+        self.target = None
+        self.url = None
+
+    def cancel(self, ticket=None):
+        with self.lock:
+            if ticket is not None and ticket != self.ticket:
+                return
+            self.ticket += 1
+            self.target = self.url = None
+
+    def arm(self, target, url):
+        with self.lock:
+            self.ticket += 1
+            self.target, self.url = target, url
+            self.started = time.monotonic()
+            self.seen = False
+            self.samples = 0
+            self.unknown_since = None
+
+    def snapshot(self):
+        with self.lock:
+            return self.ticket if self.target is not None else None
+
+    def observe(self, ticket, power, inp, app, now=None):
+        now = time.monotonic() if now is None else now
+        with self.lock:
+            if self.target is None or ticket != self.ticket:
+                return False
+            if power != "on" or inp == "other" or now - self.started > 8 * 3600:
+                self.target = self.url = None
+                return False
+            if inp != "smartcast" or app is None:
+                self.samples = 0
+                if self.unknown_since is None:
+                    self.unknown_since = now
+                if now - self.unknown_since > 15:
+                    self.target = self.url = None
+                return False
+            self.unknown_since = None
+            if app == self.target:
+                self.seen = True
+                self.samples = 0
+                return False
+            if app == STOCK_HOME and self.seen:
+                self.samples += 1
+                return self.samples >= 2
+            if not self.seen and now - self.started <= 45:
+                return False
+            self.target = self.url = None
+            return False
+
+    def consume(self, ticket):
+        with self.lock:
+            if self.target is None or ticket != self.ticket or self.samples < 2:
+                return None
+            url = self.url
+            self.target = self.url = None
+            return url
+
+
+def watch_return(bridge, client, tracker, stopped):
+    while not stopped.is_set():
+        ticket = tracker.snapshot()
+        if ticket is not None:
+            try:
+                power = client.power_state()
+                inp = client.current_input() if power == "on" else "unknown"
+                app = client.current_app() if inp == "smartcast" else None
+                if tracker.observe(ticket, power, inp, app):
+                    with bridge.lock:
+                        if (not stopped.is_set() and client.power_state() == "on"
+                                and client.current_input() == "smartcast"
+                                and client.current_app() == STOCK_HOME):
+                            url = tracker.consume(ticket)
+                            if url is not None:
+                                bridge.client.launch(4, "17", url)
+                                print("Forge Return: launcher requested after confirmed stock Home.", flush=True)
+                        else:
+                            tracker.cancel(ticket)
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
+                tracker.cancel(ticket)
+        stopped.wait(3)
+
+
+
 def setup(path, args):
     private_directory(path.parent, create=True)
     if path.exists() or path.is_symlink():
@@ -537,16 +627,24 @@ def serve(path, profile, on_wake, on_reconnect=False, resume_session=False):
     presence = SessionPresence() if resume_session else None
     server = ThreadingHTTPServer((profile.host, profile.port), BaseHTTPRequestHandler)
     server.daemon_threads = True
+    tracker = ReturnTracker()
+    def arrived():
+        tracker.cancel()
+        if presence:
+            presence.activate()
     server.RequestHandlerClass = handler_factory(bridge, profile.design, profile.base,
                                                 {profile.host, profile.tv}, profile.origin, state, presence.mark if presence else None,
                                                 presence.invalidate if presence else None,
-                                                presence.activate if presence else None)
+                                                arrived, tracker.arm, tracker.cancel)
     stopped = threading.Event()
+    stopping = False
     def stop(*_):
-        stopped.set()
+        nonlocal stopping
+        stopping = True
     previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGINT, signal.SIGTERM)}
     worker = threading.Thread(target=server.serve_forever, daemon=True)
     worker.start()
+    threading.Thread(target=watch_return, args=(bridge, profile.client(timeout=3), tracker, stopped), daemon=True).start()
     mode = "session resume (experimental)" if resume_session else "reconnect (experimental)" if on_reconnect else "confirmed standby (experimental)" if on_wake else "disabled"
     print("Forge Core serving. Automatic restoration: " + mode + ".", flush=True)
     if on_wake:
@@ -557,8 +655,10 @@ def serve(path, profile, on_wake, on_reconnect=False, resume_session=False):
         print("Forge Resume: allows recovery from an unknown app after a known own-page session; explicit opt-in.", flush=True)
         threading.Thread(target=watch_resume, args=(bridge, profile.client(timeout=3), presence, profile.url, stopped), daemon=True).start()
     try:
-        stopped.wait()
+        while not stopping:
+            stopped.wait(0.5)
     finally:
+        stopped.set()
         server.shutdown()
         server.server_close()
         for sig, handler in previous.items():

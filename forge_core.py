@@ -7,6 +7,8 @@ import json
 import os
 import re
 import secrets
+import socket
+import errno
 import signal
 import stat
 import sys
@@ -19,7 +21,7 @@ from dataclasses import asdict, dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from forge_sdk import TvClient, NoRedirect, local_tv_ip
+from forge_sdk import TvClient, NoRedirect, RouteChanged, local_tv_ip, require_source, route_source
 from launcher import Bridge, Settings, StudioState, handler_factory, local_address, validate_settings
 
 DEFAULT_PROFILE = Path.home() / ".config" / "vizioforge" / "core.local.json"
@@ -55,7 +57,7 @@ class Profile:
         return self.origin + self.base
 
     def client(self, *, timeout=10):
-        return TvClient(self.tv, self.api_port, self.token, timeout=timeout)
+        return TvClient(self.tv, self.api_port, self.token, timeout=timeout, source_ip=self.host)
 
 
 def parse_profile(data: dict) -> Profile:
@@ -232,15 +234,24 @@ def transport_unavailable(exc):
 
 def watch_reconnect(bridge: Bridge, probe_client: TvClient, url: str, stopped: threading.Event):
     policy = ReconnectPolicy()
+    route_paused = False
     while not stopped.is_set():
         try:
             power = probe_client.power_state()
         except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            if isinstance(exc, RouteChanged):
+                if not route_paused:
+                    print("TV route changed: automatic restoration paused. Check VPN LAN access.", flush=True)
+                route_paused = True
+                policy.reset()
+                stopped.wait(POLL_SECONDS)
+                continue
             was_armed = policy.armed
             policy.observe("transport-unavailable" if transport_unavailable(exc) else "unknown", time.monotonic())
             if policy.armed and not was_armed:
                 print("Sustained TV API outage detected; waiting for stock Home after reconnect.", flush=True)
         else:
+            route_paused = False
             try:
                 was_seen = policy.seen_on
                 was_armed = policy.armed
@@ -273,7 +284,8 @@ def setup(path, args):
         raise ValueError("Profile already exists. Stop Core and remove the old profile explicitly before re-pairing.")
     design = validate_settings(json.loads(Path(args.config).read_text()) if args.config else {})
     client = TvClient(args.tv, args.api_port)
-    host = local_address(client.ip)
+    host = local_tv_ip(route_source(client.ip, client.port))
+    client = TvClient(client.ip, client.port, source_ip=host)
     # Test the requested port before pairing; no service is installed by setup.
     with ThreadingHTTPServer((host, args.port), BaseHTTPRequestHandler):
         pass
@@ -286,8 +298,7 @@ def setup(path, args):
 
 
 def serve(path, profile, on_wake, on_reconnect=False):
-    if local_address(profile.tv) != profile.host:
-        raise ValueError("Host address has changed; reserve the original LAN IP or reconfigure Core.")
+    require_source(profile.tv, profile.api_port, profile.host)
     bridge = Bridge(profile.client())
     def persist(design):
         updated = Profile(profile.tv, profile.api_port, profile.host, profile.port,
@@ -320,8 +331,7 @@ def serve(path, profile, on_wake, on_reconnect=False):
 
 
 def open_home(profile):
-    if local_address(profile.tv) != profile.host:
-        raise ValueError("Host address changed.")
+    require_source(profile.tv, profile.api_port, profile.host)
     # Don't switch the TV to a dead URL. Never follow a redirect or send the token to the web host.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     with opener.open(profile.url, timeout=3) as response:
@@ -345,6 +355,60 @@ def probe(profile):
             "app": read(lambda: classify_app(client.current_app()))}
 
 
+def bind_state(host, port):
+    """Categorize a local listener check without exposing any private address."""
+    try:
+        with ThreadingHTTPServer((host, port), BaseHTTPRequestHandler):
+            return "available"
+    except OSError as exc:
+        if exc.errno == errno.EADDRINUSE:
+            return "in-use"
+        if exc.errno == errno.EADDRNOTAVAIL:
+            return "address-unavailable"
+        return "blocked"
+
+
+def doctor(profile, show_addresses=False):
+    """Read-only route/port diagnostics. Do not send the pairing token."""
+    try:
+        source = route_source(profile.tv, profile.api_port)
+    except OSError:
+        source = None
+    matches = source == profile.host
+    result = {"route": "matches" if matches else "changed" if source else "unavailable",
+              "host_port": bind_state(profile.host, profile.port),
+              "tv_tcp": "not-checked"}
+    if matches:
+        try:
+            with socket.create_connection((profile.tv, profile.api_port), timeout=2,
+                                          source_address=(profile.host, 0)):
+                result["tv_tcp"] = "reachable"
+        except OSError:
+            result["tv_tcp"] = "unreachable"
+    if show_addresses:
+        result.update(saved_host=profile.host, selected_source=source)
+    return result
+
+
+def rebind(path, profile, host):
+    """Explicit operator-approved local IP change, preserving pairing and design."""
+    host = local_tv_ip(host)
+    if host == profile.tv:
+        raise ValueError("Host and TV addresses must differ.")
+    require_source(profile.tv, profile.api_port, host)
+    if host == profile.host:
+        print("Core already uses this local address.")
+        return
+    if bind_state(profile.host, profile.port) == "in-use":
+        raise RuntimeError("Stop the existing Core service before changing the host.")
+    if bind_state(host, profile.port) != "available":
+        raise RuntimeError("New local host address or port is unavailable.")
+    updated = Profile(profile.tv, profile.api_port, host, profile.port,
+                      profile.session, profile.token, profile.design)
+    save_profile(path, updated)
+    print("Core host address updated. Pairing and design preserved. The private URL changed.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", type=Path, default=DEFAULT_PROFILE, help="private profile path (default outside checkout)")
@@ -361,6 +425,10 @@ def main():
     sub.add_parser("open", help="explicitly launch a running Core instance on the TV")
     sub.add_parser("link", help="print private host Studio URL; do not share")
     sub.add_parser("status", help="read-only, categorized TV state; no IDs or URL")
+    diag = sub.add_parser("doctor", help="read-only route, port and TCP diagnostics; no pairing token")
+    diag.add_argument("--show-addresses", action="store_true", help="include private host IPs for local troubleshooting; do not share")
+    bind = sub.add_parser("rebind", help="explicitly update an approved local host address; stop Core first")
+    bind.add_argument("--host", required=True, type=local_tv_ip, help="your verified LAN IPv4 address, not a VPN tunnel address")
     sub.add_parser("probe-inline", help="experimental: request inert inline HTML on TV; does not install anything")
     args = parser.parse_args()
     try:
@@ -383,10 +451,19 @@ def main():
                 print(profile.url + "studio")
             elif args.command == "status":
                 print(json.dumps(probe(profile), indent=2))
+            elif args.command == "doctor":
+                if args.show_addresses and not sys.stdout.isatty():
+                    raise ValueError("Print private addresses only to an interactive terminal.")
+                print(json.dumps(doctor(profile, args.show_addresses), indent=2))
+            elif args.command == "rebind":
+                rebind(args.profile, profile, args.host)
             elif args.command == "probe-inline":
                 profile.client().launch(4, "17", INLINE_PROBE)
                 print("Inline probe request accepted. Observe the TV; press physical Home to exit. Acceptance is not success.")
         return 0
+    except RouteChanged:
+        print("Core paused: VPN or LAN route differs from the saved host. Run doctor; enable permitted LAN access or explicitly rebind a verified new LAN address.", file=sys.stderr)
+        return 1
     except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError):
         # Exceptions may contain URLs, tokens, paths, or device identifiers.
         print("Core command failed. Check profile permissions, pairing, fixed LAN addresses and service status.", file=sys.stderr)

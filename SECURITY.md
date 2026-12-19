@@ -10,7 +10,7 @@ VizioForge is a hobbyist local-network launcher for owner-authorized devices. It
 - TV API requests use HTTPS on a fixed private IPv4 address and disable redirects and proxies. They accept the TV's locally mismatched certificate, so a malicious LAN participant is out of scope.
 - The browser-to-bridge connection is HTTP and not encrypted. It is restricted to the TV and host addresses, a random path, matching Host headers, JSON POST requests and fixed actions.
 - Forge Studio and its control endpoints are available only from the host address. The TV preview endpoint is host-only and never sends live commands. JSON designs contain only user-selected appearance settings and app slugs; review exported files before sharing.
-- Core requires fixed host and TV LAN addresses; reserve both in the router to avoid reaching a different device. It never opens a port on the router or forwards a remote request.
+- Core checks its saved source address before TV requests and binds its HTTPS socket to that address. It does not alter VPN policy or guarantee routing against changes mid-request. Core requires fixed host and TV LAN addresses; reserve both in the router to avoid reaching a different device. It never opens a port on the router or forwards a remote request.
 - Keep the unique session URL private, keep the host updated, and stop the bridge when it is not needed.
 
 Do not post tokens, PINs, serials, network addresses, raw device responses, identifying screenshots or config files containing personal information. If you suspect a credential has been disclosed, revoke/remove the paired device using the TV's own account or pairing controls where available and re-pair. Do not rely on removing a GitHub commit to retract a published secret.

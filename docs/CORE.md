@@ -76,6 +76,27 @@ This is strictly opt-in: an extended Wi-Fi outage can look identical to standby,
 
 On the initial V555-G4 beta hardware, the API was unreachable in standby, and after a normal power-on the API returned on/SmartCast/stock-Home. The new reconnect policy is offline-tested; automatic restoration on hardware has not yet been demonstrated.
 
+## VPNs and changing LAN addresses
+
+Many VPN clients can block or redirect private network routes. Core can coexist with a VPN when the VPN permits access to the TV's local network and the TV can reach Core's saved LAN address; it cannot work with every VPN configuration. Look for a VPN's **Allow LAN access**, **Local network sharing**, or authorized split-tunnel setting. Do not disable a kill switch or organization-managed security policy. Core does not change VPN routes, firewall rules, or operating system networking settings.
+
+```sh
+python3 forge_core.py doctor
+```
+
+This reports whether the selected route source matches the saved host, whether the listening port appears available, and whether a TCP connection to the TV succeeds. It sends no SmartCast credentials; if the route changed it skips the TV connection test. A listening Core service will normally cause the port to show in-use. `doctor --show-addresses` prints the private local source and saved host only to your interactive Terminal; do not post those addresses.
+
+When the route is blocked or differs while Core is running, its guarded API client stops sending requests rather than sending the pairing token via the unexpected route. Reconnect detection resets and will not count a detected route change as a TV power cycle. Its HTTPS socket uses the configured local source address. These precautions do not guarantee that a VPN or OS never changes routing mid-request. The local network is still trusted and the certificate is not verified. Fix the network configuration first.
+
+If you deliberately changed the physical LAN address (e.g. a DHCP renewal or move to Ethernet), stop Core and use:
+
+```sh
+python3 forge_core.py doctor --show-addresses
+python3 forge_core.py rebind --host YOUR_VERIFIED_LAN_IP
+```
+
+Only use your actual LAN interface address, not a VPN-assigned tunnel IP. The new address must match the OS-selected source route, be a supported private IPv4 address, and allow a local listener. The owner is responsible for identifying the correct interface; never run rebind merely to suppress a VPN mismatch. Rebinding preserves the TV address, token, session path and design but changes the launcher URL. Start Core again and explicitly open the launcher. If the TV itself gets a new IP, reserve it or pair a new profile separately. No public relay, remote VPN access, port forwarding or arbitrary destination IP is enabled.
+
 ## Privacy and failures
 
-No credentials or local URLs are printed in background service logs. The browser never receives the paired token. Core refuses overly permissive or symlinked profile files and will not re-pair automatically. The persistent path is a secret on a trusted network, not a replacement for TLS. Never expose Core or the TV API to the internet. If a host address changes, restore the reserved address or stop Core and create a new profile. A TV firmware update may invalidate authentication or change app IDs; verify independently.
+No credentials or local URLs are printed in background service logs. The browser never receives the paired token. Core refuses overly permissive or symlinked profile files and will not re-pair automatically. The persistent path is a secret on a trusted network, not a replacement for TLS. Never expose Core or the TV API to the internet. If a host address changes, restore the reserved address or use the explicit rebind command after verifying the physical interface. A TV firmware update may invalidate authentication or change app IDs; verify independently.

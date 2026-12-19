@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.2 — LAN route diagnostics
+
+- New privacy-safe `doctor` and explicit `rebind --host` commands.
+- Core requests check the configured host source and bind the HTTPS socket to that local address; detected route changes pause and reset reconnect restoration.
+- VPN LAN-access troubleshooting, without modifying VPN settings or broadening the private IPv4 trust boundary.
+- Five new offline tests for route checks, socket source binding, diagnostics and preserving profile data.
+
 ## 0.3.1 — Reconnect detection
 
 - Optional `run --on-reconnect` uses sustained API transport loss and confirmed stock Home after reconnection; the default remains manual.

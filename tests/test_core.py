@@ -101,7 +101,7 @@ class CoreTests(unittest.TestCase):
 
     def test_open_requires_healthy_service(self):
         p = self.sample()
-        with patch("forge_core.local_address", return_value=p.host), patch("forge_core.urllib.request.build_opener") as builder, patch.object(core.Profile,"client") as client:
+        with patch("forge_core.require_source"), patch("forge_core.urllib.request.build_opener") as builder, patch.object(core.Profile,"client") as client:
             builder.return_value.open.side_effect = OSError("unreachable")
             with self.assertRaises(OSError):
                 core.open_home(p)
@@ -109,7 +109,7 @@ class CoreTests(unittest.TestCase):
 
     def test_open_healthy_service_launches_fixed_url(self):
         p = self.sample()
-        with patch("forge_core.local_address", return_value=p.host), patch("forge_core.urllib.request.build_opener") as builder, patch.object(core.Profile,"client") as client:
+        with patch("forge_core.require_source"), patch("forge_core.urllib.request.build_opener") as builder, patch.object(core.Profile,"client") as client:
             response = builder.return_value.open.return_value.__enter__.return_value
             response.status = 200
             response.read.return_value = b'<body data-demo="false">'
@@ -182,6 +182,55 @@ class CoreTests(unittest.TestCase):
             client.current_input.assert_not_called()
             client.current_app.assert_not_called()
             make_client.assert_called_once_with(timeout=3)
+
+    def test_route_mismatch_blocks_auth_before_network_request(self):
+        from forge_sdk import RouteChanged
+        p = self.sample()
+        c = p.client()
+        c.opener = Mock()
+        with patch("forge_sdk.route_source", return_value="192.168.50.99"):
+            with self.assertRaises(RouteChanged):
+                c.power_state()
+        c.opener.open.assert_not_called()
+
+    def test_source_https_handler_binds_source_address(self):
+        c = self.sample().client()
+        from forge_sdk import SourceHTTPSHandler
+        handler = next(h for h in c.opener.handlers if isinstance(h, SourceHTTPSHandler))
+        with patch.object(handler, "do_open") as do_open, patch("forge_sdk.http.client.HTTPSConnection") as connect:
+            handler.https_open(Mock())
+            factory = do_open.call_args.args[0]
+            factory("example.invalid", timeout=3)
+            connect.assert_called_once_with("example.invalid", source_address=(c.source_ip, 0), timeout=3)
+
+    def test_doctor_skips_tcp_when_route_changed(self):
+        p = self.sample()
+        with patch("forge_core.route_source", return_value="192.168.50.99"), patch("forge_core.bind_state", return_value="available"), patch("forge_core.socket.create_connection") as connect:
+            result = core.doctor(p)
+            self.assertEqual(result, {"route":"changed","host_port":"available","tv_tcp":"not-checked"})
+            connect.assert_not_called()
+            self.assertNotIn(p.token, json.dumps(result))
+
+    def test_explicit_rebind_preserves_profile(self):
+        p = self.sample()
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "core.local.json"
+            core.save_profile(path, p, new=True)
+            with patch("forge_sdk.route_source", return_value="192.168.50.99"), patch("forge_core.bind_state", return_value="available"):
+                core.rebind(path, p, "192.168.50.99")
+            updated = core.read_profile(path)
+            self.assertEqual(updated.host, "192.168.50.99")
+            self.assertEqual(updated.token, p.token)
+            self.assertEqual(updated.session, p.session)
+            self.assertEqual(updated.design, p.design)
+
+    def test_rebind_rejects_route_mismatch_without_write(self):
+        from forge_sdk import RouteChanged
+        p = self.sample()
+        with patch("forge_sdk.route_source", return_value=p.host), patch("forge_core.save_profile") as save:
+            with self.assertRaises(RouteChanged):
+                core.rebind(Path("unused"), p, "192.168.50.99")
+            save.assert_not_called()
 
     def test_inline_probe_is_inert(self):
         self.assertTrue(core.INLINE_PROBE.startswith("data:text/html,"))

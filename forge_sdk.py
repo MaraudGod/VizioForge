@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import getpass
+import http.client
 import ipaddress
 import json
 import re
 import ssl
+import socket
 import sys
 import urllib.request
 import uuid
@@ -29,6 +31,37 @@ def local_tv_ip(value: str) -> str:
     return str(address)
 
 
+class RouteChanged(RuntimeError):
+    """Saved local source no longer matches OS routing; don't send credentials."""
+
+
+def route_source(ip: str, port: int = 7345) -> str:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.connect((ip, port))
+        return sock.getsockname()[0]
+
+
+def require_source(ip: str, port: int, source: str):
+    try:
+        matches = route_source(ip, port) == source
+    except OSError:
+        matches = False
+    if not matches:
+        raise RouteChanged("Local route does not match the saved host address.")
+
+
+class SourceHTTPSHandler(urllib.request.HTTPSHandler):
+    """Bind the outbound socket to the explicitly approved local host IP."""
+    def __init__(self, source: str, context):
+        super().__init__(context=context)
+        self.source = source
+
+    def https_open(self, req):
+        def connection(host, **kwargs):
+            return http.client.HTTPSConnection(host, source_address=(self.source, 0), **kwargs)
+        return self.do_open(connection, req, context=self._context)
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
@@ -37,7 +70,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 class TvClient:
     """Fixed-destination SmartCast client. Does not cache, log or transmit credentials elsewhere."""
 
-    def __init__(self, ip: str, port: int = 7345, token: str = "", *, timeout: float = 10):
+    def __init__(self, ip: str, port: int = 7345, token: str = "", *, timeout: float = 10, source_ip: str | None = None):
         self.ip = local_tv_ip(ip)
         if port not in (7345, 9000):
             raise ValueError("Supported SmartCast API ports are 7345 and 9000.")
@@ -46,18 +79,23 @@ class TvClient:
         if not 1 <= timeout <= 30:
             raise ValueError("API timeout must be between 1 and 30 seconds.")
         self.timeout = timeout
+        self.source_ip = local_tv_ip(source_ip) if source_ip is not None else None
+        if self.source_ip == self.ip:
+            raise ValueError("Host and TV addresses must differ.")
         # Retail SmartCast commonly presents a non-matching local certificate.
         # Trust is limited to the owner-specified numeric LAN destination.
         context = ssl._create_unverified_context()
         self.opener = urllib.request.build_opener(
             urllib.request.ProxyHandler({}),
-            urllib.request.HTTPSHandler(context=context),
+            SourceHTTPSHandler(self.source_ip, context) if self.source_ip else urllib.request.HTTPSHandler(context=context),
             NoRedirect(),
         )
 
     def request(self, path: str, payload: dict | None = None, authenticated: bool = True) -> dict:
         if not path.startswith("/") or path.startswith("//"):
             raise ValueError("Invalid API path.")
+        if self.source_ip:
+            require_source(self.ip, self.port, self.source_ip)
         headers = {"Content-Type": "application/json"}
         if authenticated and self.token:
             headers["AUTH"] = self.token
